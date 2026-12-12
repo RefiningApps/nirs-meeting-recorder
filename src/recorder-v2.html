@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NiRS Meeting Recorder</title>
+<style>
+:root{
+  --bg:#f6f5f2; --panel:#ffffff; --ink:#1d1d1b; --muted:#6b6a66; --line:#e4e2dc;
+  --accent:#1f5f4a; --accent-ink:#ffffff; --accent-soft:#e3efe9; --rec:#c8321e; --warn:#a35b00; --warn-soft:#fbf1e2;
+  --radius:10px; --font: system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#151514; --panel:#1f1f1d; --ink:#ecebe7; --muted:#a3a29d; --line:#33322f; --accent:#5fb394; --accent-ink:#0f1a15; --accent-soft:#1f3229; --rec:#ff6a52; --warn:#f0b35a; --warn-soft:#2e2414; }
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:var(--font);background:var(--bg);color:var(--ink);font-size:15px;line-height:1.5}
+button,input,select,textarea{font:inherit;color:inherit}
+.app{display:grid;grid-template-columns:290px 1fr;height:100vh}
+aside{border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.brand{padding:18px 18px 10px;font-weight:700;font-size:17px;display:flex;align-items:center;gap:8px}
+.brand .dot{width:10px;height:10px;border-radius:50%;background:var(--rec)}
+.side-actions{display:flex;gap:8px;padding:0 18px 12px}
+.side-actions > *{flex:1}
+.search{margin:0 18px 10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.list{overflow:auto;flex:1;padding:0 10px 16px}
+.item{padding:10px;border-radius:8px;cursor:pointer;border:1px solid transparent}
+.item:hover{background:var(--bg)}
+.item.active{background:var(--accent-soft);border-color:var(--accent)}
+.item .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .m{font-size:12.5px;color:var(--muted);display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.badge{font-size:11px;padding:1px 6px;border-radius:99px;background:var(--bg);border:1px solid var(--line);color:var(--muted)}
+.badge.ok{background:var(--accent-soft);border-color:transparent;color:var(--accent)}
+.side-foot{border-top:1px solid var(--line);padding:10px 18px;font-size:12.5px;color:var(--muted);display:flex;justify-content:space-between;align-items:center}
+main{overflow:auto;min-width:0}
+.wrap{max-width:920px;margin:0 auto;padding:28px 28px 60px}
+h1{font-size:24px;margin:0 0 4px}
+h2{font-size:17px;margin:0 0 10px}
+.sub{color:var(--muted);margin:0 0 20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:16px}
+.btn{border:1px solid var(--line);background:var(--panel);padding:8px 14px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;justify-content:center;white-space:nowrap}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.btn.rec{background:var(--rec);border-color:var(--rec);color:#fff;font-weight:600}
+.btn.big{padding:13px 24px;font-size:16px}
+.btn.small{padding:5px 10px;font-size:13px}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.opt:last-child{border-bottom:0}
+.opt input[type=checkbox]{margin-top:4px;width:17px;height:17px;accent-color:var(--accent)}
+.opt .d{font-size:13px;color:var(--muted)}
+select,input[type=text],input[type=password],textarea{border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--bg)}
+input.title{font-size:20px;font-weight:700;border:1px solid transparent;background:transparent;padding:4px 6px;margin-left:-7px;width:100%}
+input.title:hover,input.title:focus{border-color:var(--line);background:var(--panel)}
+.tip{background:var(--warn-soft);border-radius:8px;padding:12px 14px;font-size:13.5px;margin-top:12px}
+.tip b{color:var(--warn)}
+.recbar{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.timer{font-variant-numeric:tabular-nums;font-size:34px;font-weight:700;letter-spacing:.5px}
+.pulse{width:14px;height:14px;border-radius:50%;background:var(--rec);animation:p 1.2s infinite}
+.paused .pulse{animation:none;background:var(--muted)}
+@keyframes p{50%{opacity:.25}}
+.meter{flex:1;min-width:120px;height:8px;background:var(--bg);border-radius:99px;overflow:hidden;border:1px solid var(--line)}
+.meter > div{height:100%;width:0;background:var(--accent);transition:width .08s}
+.preview{width:100%;max-height:260px;background:#000;border-radius:8px;margin-top:14px}
+.notes-in{display:flex;gap:8px;margin-top:6px}
+.notes-in input{flex:1}
+.kinds{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.nlist{margin-top:12px;display:flex;flex-direction:column;gap:6px}
+.n{display:flex;gap:10px;align-items:baseline;font-size:14px}
+.ts{font-variant-numeric:tabular-nums;color:var(--accent);font-size:12.5px;cursor:pointer;min-width:44px;font-weight:600}
+.ts:hover{text-decoration:underline}
+.kind{font-size:11px;padding:1px 6px;border-radius:4px;background:var(--bg);border:1px solid var(--line)}
+.live{max-height:180px;overflow:auto;font-size:14px;color:var(--muted)}
+.live .interim{opacity:.6;font-style:italic}
+.player{width:100%;border-radius:8px;background:#000;max-height:460px}
+audio.player{background:transparent}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:18px 0 14px}
+.tab{padding:8px 14px;border:0;background:transparent;cursor:pointer;border-bottom:2px solid transparent;color:var(--muted);font-weight:600}
+.tab.on{color:var(--ink);border-bottom-color:var(--accent)}
+.tr{display:flex;gap:12px;padding:4px 0}
+.tr .x{flex:1}
+.tr.hit .x{background:var(--warn-soft)}
+.tr.now .x{color:var(--accent)}
+.md h2{font-size:16px;margin:18px 0 6px}
+.md h3{font-size:14.5px;margin:12px 0 4px}
+.md ul{margin:4px 0 8px;padding-left:22px}
+.md li{margin:2px 0}
+.md li.task{list-style:none;margin-left:-20px}
+.md p{margin:6px 0}
+.progress{height:6px;background:var(--bg);border-radius:99px;overflow:hidden;border:1px solid var(--line);margin:10px 0 6px}
+.progress > div{height:100%;width:0;background:var(--accent);transition:width .3s}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.empty{text-align:center;color:var(--muted);padding:30px 10px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;z-index:99;max-width:90vw;box-shadow:0 4px 20px rgba(0,0,0,.2)}
+.toast.err{background:var(--rec);color:#fff}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:22px;max-width:520px;width:92vw}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+dialog label{display:block;font-weight:600;margin:12px 0 4px}
+dialog input,dialog select{width:100%}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:760px){ .app{grid-template-columns:1fr;height:auto} aside{max-height:none} .wrap{padding:18px} }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="brand"><span class="dot"></span> Meeting Recorder</div>
+    <div class="side-actions">
+      <button class="btn primary" id="btnNew">● New recording</button>
+      <label class="btn" title="Transcribe a recording you already have (Zoom/Meet/phone recording, mp4, m4a, mp3, webm)">Import file<input type="file" id="importFile" accept="audio/*,video/*" hidden></label>
+    </div>
+    <input class="search" id="search" placeholder="Search meetings and transcripts">
+    <div class="list" id="list"></div>
+    <div class="side-foot"><span id="storageInfo">Saved on this computer</span><button class="btn small ghost" id="btnSettings">⚙ Settings</button></div>
+  </aside>
+  <main id="main"></main>
+</div>
+
+<dialog id="settings">
+  <h2>Settings</h2>
+  <p class="small muted">Summaries can be made in two ways. With no key, use <b>Copy for Meeting Notes</b> and paste into your Meeting Notes page on claude.ai. Or add an Anthropic API key to summarise right here. The key stays in this browser only.</p>
+  <label for="apiKey">Anthropic API key (optional)</label>
+  <input type="password" id="apiKey" placeholder="sk-ant-…" autocomplete="off">
+  <label for="apiModel">Claude model</label>
+  <select id="apiModel">
+    <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (recommended)</option>
+    <option value="claude-opus-5-5">Claude Opus 5.5</option>
+    <option value="claude-haiku-5-5">Claude Haiku 5.5 (fastest)</option>
+  </select>
+  <label for="defModel">Default transcription quality</label>
+  <select id="defModel"></select>
+  <label for="notesUrl">Meeting Notes page link (optional)</label>
+  <input type="text" id="notesUrl" placeholder="https://claude.ai/artifact/…">
+  <div class="row" style="justify-content:flex-end;margin-top:18px">
+    <button class="btn" id="setCancel">Cancel</button>
+    <button class="btn primary" id="setSave">Save</button>
+  </div>
+</dialog>
+
+<script>
+/* ---------- small helpers ---------- */
+const $ = (s, r=document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2,'0');
+function fmt(ms){ const s=Math.max(0,Math.floor(ms/1000)), h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=s%60; return h ? `${h}:${pad(m)}:${pad(x)}` : `${m}:${pad(x)}`; }
+const mb = b => (b/1048576).toFixed(b>1048576*10?0:1)+' MB';
+function niceDate(ts){ return new Date(ts).toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}); }
+function defaultTitle(){ return 'Meeting – ' + new Date().toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}); }
+function slug(s){ return (s||'meeting').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-').slice(0,60) || 'meeting'; }
+const LS = { get(k,d){ try{ const v=localStorage.getItem(k); return v===null?d:v; }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} } };
+let toastTimer;
+function toast(msg, err){ document.querySelectorAll('.toast').forEach(t=>t.remove()); const t=document.createElement('div'); t.className='toast'+(err?' err':''); t.textContent=msg; document.body.appendChild(t); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.remove(), err?7000:3200); }
+function download(blob, name){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();}, 2000); }
+async function copyText(t){ try{ await navigator.clipboard.writeText(t); toast('Copied'); } catch(e){ const ta=document.createElement('textarea'); ta.value=t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('Copied'); } }
+
+/* ---------- storage (IndexedDB, with in-memory fallback) ---------- */
+const Store = {
+  db:null, mem:new Map(), ok:true,
+  async open(){
+    if(this.db || !this.ok) return this.db;
+    try{
+      this.db = await new Promise((res,rej)=>{ const r=indexedDB.open('meeting-recorder',1); r.onupgradeneeded=()=>r.result.createObjectStore('sessions',{keyPath:'id'}); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); });
+      try{ navigator.storage && navigator.storage.persist && navigator.storage.persist(); }catch(e){}
+    }catch(e){ this.ok=false; console.warn('IndexedDB unavailable', e); }
+    return this.db;
+  },
+  async run(mode, fn){
+    const db = await this.open();
+    if(!db) return null;
+    return new Promise((res,rej)=>{ const t=db.transaction('sessions',mode); const r=fn(t.objectStore('sessions')); t.oncomplete=()=>res(r?r.result:undefined); t.onerror=()=>rej(t.error); t.onabort=()=>rej(t.error); });
+  },
+  async put(s){ if(!(await this.open())){ this.mem.set(s.id,s); return; } return this.run('readwrite', st=>st.put(s)); },
+  async del(id){ if(!(await this.open())){ this.mem.delete(id); return; } return this.run('readwrite', st=>st.delete(id)); },
+  async all(){ if(!(await this.open())) return [...this.mem.values()]; return (await this.run('readonly', st=>st.getAll())) || []; }
+};
+
+/* ---------- app state ---------- */
+const MODELS = [
+  {id:'onnx-community/whisper-base', label:'Fast — Whisper Base (~80 MB download)'},
+  {id:'onnx-community/whisper-small', label:'Balanced — Whisper Small (~250 MB, better for Indian accents)'},
+  {id:'onnx-community/whisper-large-v3-turbo', label:'Best — Whisper Large v3 Turbo (~600 MB+, needs a good GPU)'}
+];
+const LANGS = [ {v:'english', l:'English'}, {v:'', l:'Auto-detect'}, {v:'hindi', l:'Hindi'}, {v:'kannada', l:'Kannada'}, {v:'tamil', l:'Tamil'}, {v:'telugu', l:'Telugu'} ];
+const state = { sessions:[], currentId:null, view:'new', rec:null, worker:null, workerModel:null, workerDevice:null, tx:null, tab:'summary', query:'' };
+const current = () => state.sessions.find(s=>s.id===state.currentId);
+async function save(s){ try{ await Store.put(s); }catch(e){ toast('Could not save: '+e.message, true); } }
+
+/* ---------- sidebar ---------- */
+function renderList(){
+  const q = state.query.trim().toLowerCase();
+  const items = state.sessions.slice().sort((a,b)=>b.createdAt-a.createdAt).filter(s=>{
+    if(!q) return true;
+    return (s.title||'').toLowerCase().includes(q) || (s.transcript||[]).some(t=>t.text.toLowerCase().includes(q)) || (s.summary||'').toLowerCase().includes(q) || (s.notes||[]).some(n=>n.text.toLowerCase().includes(q));
+  });
+  const el = $('#list');
+  if(!items.length){ el.innerHTML = `<div class="empty small">${q?'No matches':'No recordings yet.<br>Start one with <b>New recording</b>.'}</div>`; return; }
+  el.innerHTML = items.map(s=>`<div class="item ${s.id===state.currentId&&state.view==='session'?'active':''}" data-id="${s.id}">
+    <div class="t">${esc(s.title)}</div>
+    <div class="m">${esc(niceDate(s.createdAt))} · ${fmt(s.durationMs||0)}
+      ${s.transcript&&s.transcript.length?'<span class="badge ok">Transcript</span>':''}
+      ${s.summary?'<span class="badge ok">Summary</span>':''}
+      ${s.video&&s.hasVideo?'':'<span class="badge">Audio</span>'}
+    </div></div>`).join('');
+  el.querySelectorAll('.item').forEach(d=>d.onclick=()=>{ if(state.rec){ toast('Stop the current recording first'); return; } openSession(d.dataset.id); });
+}
+
+/* ---------- NEW RECORDING VIEW ---------- */
+function renderNew(){
+  state.view='new'; state.currentId=null; renderList();
+  const liveSupported = !!(window.SpeechRecognition||window.webkitSpeechRecognition);
+  $('#main').innerHTML = `<div class="wrap">
+    <h1>New recording</h1>
+    <p class="sub">Records your meeting with video and audio on this computer. You get a transcript, summary and notes once you stop.</p>
+    <div class="card">
+      <label class="small muted" for="newTitle">Meeting title</label>
+      <input type="text" id="newTitle" value="${esc(defaultTitle())}" style="width:100%;margin-top:4px;font-size:16px">
+    </div>
+    <div class="card">
+      <div class="opt"><input type="checkbox" id="optShare" checked><div><b>Capture the meeting (tab, window or screen)</b><div class="d">This is how the other people's voices get recorded. Chrome will ask what to share.</div></div></div>
+      <div class="opt"><input type="checkbox" id="optVideo" checked><div><b>Record video</b><div class="d">Untick for audio only. Files are much smaller (about 15 MB an hour instead of about 500 MB).</div></div></div>
+      <div class="opt"><input type="checkbox" id="optMic" checked><div style="flex:1"><b>Include my microphone</b><div class="d">So your own voice is in the recording.</div>
+        <select id="micSel" style="margin-top:6px;max-width:100%"><option value="">Default microphone</option></select></div></div>
+      <div class="opt"><input type="checkbox" id="optLive" ${liveSupported?'checked':'disabled'}><div style="flex:1"><b>Live captions while recording</b><div class="d">${liveSupported?'Rough captions of <i>your</i> microphone as you speak. The full, accurate transcript of everyone is made after you stop.':'Not available in this browser. Use Chrome or Edge.'}</div>
+        <select id="liveLang" style="margin-top:6px"><option value="en-IN">English (India)</option><option value="en-GB">English (UK)</option><option value="en-US">English (US)</option><option value="hi-IN">Hindi</option></select></div></div>
+      <div class="tip"><b>Before you click Start:</b> in Chrome's picker,
+        <br>• <b>Google Meet / Teams in the browser:</b> choose the <b>Chrome Tab</b> with the meeting and keep <b>"Also share tab audio"</b> switched on.
+        <br>• <b>Zoom / Teams desktop app:</b> choose <b>Entire screen</b> and switch on <b>"Also share system audio"</b> (Windows, or a recent Mac with an up-to-date Chrome).
+        <br>• Please let people know you're recording.</div>
+      <div class="row" style="margin-top:18px"><button class="btn rec big" id="btnStart">● Start recording</button><span class="small muted" id="startMsg"></span></div>
+    </div>
+  </div>`;
+  $('#optShare').onchange = e => { $('#optVideo').disabled = !e.target.checked; if(!e.target.checked) $('#optVideo').checked=false; };
+  fillMics();
+  $('#btnStart').onclick = startRecording;
+}
+async function fillMics(){
+  try{
+    const devs = await navigator.mediaDevices.enumerateDevices();
+    const mics = devs.filter(d=>d.kind==='audioinput' && d.deviceId && d.deviceId!=='default');
+    const sel = $('#micSel'); if(!sel) return;
+    const saved = LS.get('mr_mic','');
+    mics.forEach((d,i)=>{ const o=document.createElement('option'); o.value=d.deviceId; o.textContent=d.label||('Microphone '+(i+1)); if(d.deviceId===saved) o.selected=true; sel.appendChild(o); });
+  }catch(e){}
+}
+
+/* ---------- RECORDING ---------- */
+/* Keep the video a fixed size. If the shared window or tab changes size mid-meeting, Chrome restarts its encoder,
+   and its MP4 recorder doesn't record the new settings, so players freeze from that point. Drawing every frame onto
+   a fixed 1920x1080 canvas (letterboxed) means the encoder never sees a size change. Driven by incoming frames,
+   not timers, so it keeps running while this tab is in the background. */
+function fixedSizeTrack(track, W=1920, H=1080){
+  if(!('MediaStreamTrackProcessor' in window) || !('MediaStreamTrackGenerator' in window) || !('VideoFrame' in window) || typeof OffscreenCanvas==='undefined') return null;
+  try{
+    const proc = new MediaStreamTrackProcessor({track});
+    const gen = new MediaStreamTrackGenerator({kind:'video'});
+    const canvas = new OffscreenCanvas(W,H); const ctx = canvas.getContext('2d',{alpha:false});
+    const reader = proc.readable.getReader(); const writer = gen.writable.getWriter();
+    let stopped=false;
+    (async()=>{
+      try{
+        while(!stopped){
+          const {value:frame, done} = await reader.read(); if(done || !frame) break;
+          const fw=frame.displayWidth||frame.codedWidth, fh=frame.displayHeight||frame.codedHeight;
+          const s=Math.min(W/fw, H/fh), dw=Math.round(fw*s), dh=Math.round(fh*s);
+          ctx.fillStyle='#000'; ctx.fillRect(0,0,W,H); ctx.drawImage(frame, (W-dw)>>1, (H-dh)>>1, dw, dh);
+          const out = new VideoFrame(canvas, {timestamp: frame.timestamp});
+          frame.close();
+          await writer.write(out);
+        }
+      }catch(e){ console.warn('fixed-size video stopped', e); }
+      try{ await writer.close(); }catch(e){}
+    })();
+    return { track: gen, stop(){ stopped=true; try{ reader.cancel(); }catch(e){} try{ gen.stop(); }catch(e){} } };
+  }catch(e){ console.warn('fixed-size video unavailable', e); return null; }
+}
+function pickMime(kind, preferWebm){
+  // MP4 (H.264 + AAC) first: plays in VLC, Windows, QuickTime, WhatsApp. WebM only if this Chrome can't record MP4.
+  const webmV = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+  const c = kind==='video' && preferWebm ? webmV : kind==='video'
+    ? ['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4;codecs=avc1.4D401F,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm']
+    : ['audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/webm;codecs=opus','audio/webm'];
+  return c.find(m=>window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+}
+async function startRecording(){
+  const btn=$('#btnStart'); btn.disabled=true;
+  const opts = { share:$('#optShare').checked, video:$('#optVideo').checked, mic:$('#optMic').checked, live:$('#optLive').checked, lang:$('#liveLang').value, micId:$('#micSel').value, title:$('#newTitle').value.trim()||defaultTitle() };
+  LS.set('mr_mic', opts.micId);
+  let display=null, mic=null;
+  const cleanup = () => { [display,mic].forEach(s=>s&&s.getTracks().forEach(t=>t.stop())); };
+  try{
+    if(!navigator.mediaDevices) throw new Error('Recording is not available here. Open this file directly in Chrome or Edge.');
+    if(!opts.share && !opts.mic) throw new Error('Choose at least the meeting capture or your microphone.');
+    if(opts.share){
+      display = await navigator.mediaDevices.getDisplayMedia({
+        video:{ frameRate:{ideal:15,max:24}, width:{max:1920}, height:{max:1080} },
+        audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:false, suppressLocalAudioPlayback:false },
+        systemAudio:'include', selfBrowserSurface:'exclude', surfaceSwitching:'include'
+      });
+    }
+    if(opts.mic){
+      mic = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: opts.micId?{exact:opts.micId}:undefined, echoCancellation:true, noiseSuppression:true } });
+    }
+  }catch(e){
+    cleanup(); btn.disabled=false;
+    const msg = (e && e.name==='NotAllowedError') ? 'Permission was declined, so nothing is being recorded. Click Start again and allow access.' : (e.message||String(e));
+    $('#startMsg').textContent = msg; return;
+  }
+
+  const ac = new AudioContext(); await ac.resume().catch(()=>{});
+  const dest = ac.createMediaStreamDestination();
+  const analyser = ac.createAnalyser(); analyser.fftSize = 1024;
+  let gotMeetingAudio = false;
+  if(display && display.getAudioTracks().length){ const s=ac.createMediaStreamSource(new MediaStream(display.getAudioTracks())); s.connect(dest); s.connect(analyser); gotMeetingAudio=true; }
+  if(mic){ const s=ac.createMediaStreamSource(mic); s.connect(dest); s.connect(analyser); }
+  const mixed = dest.stream.getAudioTracks()[0];
+
+  const vTrack = display && display.getVideoTracks()[0];
+  const recorders = [];
+  const vChunks=[], aChunks=[];
+  const aMime = pickMime('audio');
+  const aRec = new MediaRecorder(new MediaStream([mixed]), aMime?{mimeType:aMime, audioBitsPerSecond:48000}:{});
+  aRec.ondataavailable = e => e.data && e.data.size && aChunks.push(e.data);
+  recorders.push(aRec);
+  let vRec=null, vMime='', fixer=null;
+  if(opts.video && vTrack){
+    fixer = fixedSizeTrack(vTrack);
+    // Without the fixed-size helper (non-Chrome browsers), WebM copes with size changes; MP4 doesn't.
+    vMime = pickMime('video', !fixer);
+    vRec = new MediaRecorder(new MediaStream([fixer ? fixer.track : vTrack, mixed]), vMime?{mimeType:vMime, videoBitsPerSecond:1200000, audioBitsPerSecond:96000}:{});
+    vRec.ondataavailable = e => e.data && e.data.size && vChunks.push(e.data);
+    recorders.push(vRec);
+  }
+  recorders.forEach(r=>r.start(1000));
+
+  const rec = state.rec = { opts, display, mic, ac, fixer, analyser, recorders, aRec, vRec, vChunks, aChunks, aMime, vMime, startedAt:performance.now(), acc:0, paused:false, notes:[], live:[], interim:'', speech:null, gotMeetingAudio, createdAt:Date.now(), stopping:false };
+  if(vTrack) vTrack.addEventListener('ended', ()=>{ if(state.rec===rec && !rec.stopping) stopRecording(); });
+  window.onbeforeunload = e => { e.preventDefault(); e.returnValue=''; return ''; };
+  renderRecording();
+  if(opts.live) startLive(rec);
+}
+function elapsed(rec){ return rec.acc + (rec.paused ? 0 : performance.now()-rec.startedAt); }
+
+function renderRecording(){
+  const rec = state.rec; state.view='recording'; renderList();
+  const warn = rec.opts.share && !rec.gotMeetingAudio ? `<div class="tip"><b>No meeting audio is being captured.</b> The audio box wasn't ticked in Chrome's picker, so only your microphone is recorded. To fix this, stop and start again, and switch on "Also share tab audio" or "Also share system audio".</div>` : '';
+  $('#main').innerHTML = `<div class="wrap">
+    <div class="card" id="recCard">
+      <div class="recbar"><span class="pulse"></span><span class="timer" id="timer">0:00</span>
+        <div class="meter" title="Audio level"><div id="meter"></div></div>
+        <button class="btn" id="btnPause">❚❚ Pause</button><button class="btn rec" id="btnStop">■ Stop &amp; save</button></div>
+      <div class="small muted" style="margin-top:6px">${esc(rec.opts.title)} · ${rec.vRec?'Video + audio':'Audio only'}${rec.mic?' · your mic on':''}</div>
+      ${warn}
+      ${rec.display && rec.display.getVideoTracks().length ? '<video class="preview" id="preview" muted autoplay playsinline></video>' : ''}
+    </div>
+    <div class="card">
+      <h2>Your notes <span class="small muted" style="font-weight:400">· saved with the time they were taken</span></h2>
+      <div class="notes-in"><input type="text" id="noteText" placeholder="Type a note and press Enter"><button class="btn" id="noteAdd">Add</button></div>
+      <div class="kinds">
+        <button class="btn small" data-k="Highlight">★ Highlight this moment</button>
+        <button class="btn small" data-k="Action">✓ Action item</button>
+        <button class="btn small" data-k="Decision">⚑ Decision</button>
+        <button class="btn small" data-k="Question">? Follow-up question</button>
+      </div>
+      <div class="nlist" id="recNotes"></div>
+    </div>
+    ${rec.opts.live?`<div class="card"><h2>Live captions <span class="small muted" style="font-weight:400">· your mic, rough</span></h2><div class="live" id="live"><span class="muted small">Listening…</span></div></div>`:''}
+  </div>`;
+  const pv=$('#preview'); if(pv) pv.srcObject = new MediaStream(rec.display.getVideoTracks());
+  $('#btnStop').onclick = stopRecording;
+  $('#btnPause').onclick = togglePause;
+  const add = (kind) => { const t=$('#noteText'); const text=t.value.trim(); if(!text && !kind) return; rec.notes.push({t:elapsed(rec), kind:kind||'Note', text: text || (kind==='Highlight'?'Highlighted moment':kind)}); t.value=''; t.focus(); drawRecNotes(); };
+  $('#noteAdd').onclick = ()=>add();
+  $('#noteText').onkeydown = e=>{ if(e.key==='Enter') add(); };
+  document.querySelectorAll('.kinds [data-k]').forEach(b=>b.onclick=()=>add(b.dataset.k));
+  tick();
+}
+function drawRecNotes(){ const rec=state.rec; const el=$('#recNotes'); if(!el||!rec) return; el.innerHTML = rec.notes.slice().reverse().map(n=>`<div class="n"><span class="ts">${fmt(n.t)}</span><span class="kind">${esc(n.kind)}</span><span>${esc(n.text)}</span></div>`).join(''); }
+function drawLive(){ const rec=state.rec; const el=$('#live'); if(!el||!rec) return; el.innerHTML = rec.live.slice(-40).map(l=>`<div><span class="ts">${fmt(l.t)}</span> ${esc(l.text)}</div>`).join('') + (rec.interim?`<div class="interim">${esc(rec.interim)}</div>`:''); el.scrollTop=el.scrollHeight; }
+function tick(){
+  const rec=state.rec; if(!rec) return;
+  const t=$('#timer'); if(t) t.textContent = fmt(elapsed(rec));
+  const buf=new Uint8Array(rec.analyser.fftSize); rec.analyser.getByteTimeDomainData(buf);
+  let sum=0; for(const v of buf){ const x=(v-128)/128; sum+=x*x; } const rms=Math.sqrt(sum/buf.length);
+  const m=$('#meter'); if(m) m.style.width = Math.min(100, rms*400)+'%';
+  requestAnimationFrame(tick);
+}
+function togglePause(){
+  const rec=state.rec; if(!rec) return;
+  if(!rec.paused){ rec.acc += performance.now()-rec.startedAt; rec.paused=true; rec.recorders.forEach(r=>r.state==='recording'&&r.pause()); $('#recCard').classList.add('paused'); $('#btnPause').textContent='▶ Resume'; }
+  else { rec.startedAt=performance.now(); rec.paused=false; rec.recorders.forEach(r=>r.state==='paused'&&r.resume()); $('#recCard').classList.remove('paused'); $('#btnPause').textContent='❚❚ Pause'; }
+}
+function startLive(rec){
+  const SR = window.SpeechRecognition||window.webkitSpeechRecognition; if(!SR) return;
+  const r = new SR(); r.lang = rec.opts.lang; r.continuous = true; r.interimResults = true;
+  r.onresult = e => { let interim=''; for(let i=e.resultIndex;i<e.results.length;i++){ const res=e.results[i]; if(res.isFinal){ const txt=res[0].transcript.trim(); if(txt) rec.live.push({t:elapsed(rec), text:txt}); } else interim += res[0].transcript; } rec.interim=interim; drawLive(); };
+  r.onerror = e => { if(e.error==='not-allowed' || e.error==='service-not-allowed'){ rec.speechDead=true; const el=$('#live'); if(el) el.innerHTML='<span class="small muted">Live captions are switched off: microphone access for captions was refused or isn\'t available here. Your recording is not affected.</span>'; } };
+  r.onend = () => { if(state.rec===rec && !rec.stopping && !rec.speechDead){ try{ r.start(); }catch(e){} } };
+  try{ r.start(); rec.speech=r; }catch(e){}
+}
+async function stopRecording(){
+  const rec=state.rec; if(!rec || rec.stopping) return; rec.stopping=true;
+  const btn=$('#btnStop'); if(btn){ btn.disabled=true; btn.textContent='Saving…'; }
+  if(!rec.paused) rec.acc += performance.now()-rec.startedAt;
+  const durationMs = rec.acc;
+  try{ rec.speech && rec.speech.stop(); }catch(e){}
+  await Promise.all(rec.recorders.map(r=>new Promise(res=>{ if(r.state==='inactive') return res(); r.addEventListener('stop',res,{once:true}); try{ r.stop(); }catch(e){ res(); } })));
+  [rec.display, rec.mic].forEach(s=>s&&s.getTracks().forEach(t=>t.stop()));
+  if(rec.fixer) rec.fixer.stop();
+  try{ await rec.ac.close(); }catch(e){}
+  window.onbeforeunload = null;
+  let audio = new Blob(rec.aChunks, {type: rec.aMime || 'audio/webm'});
+  let video = rec.vRec ? new Blob(rec.vChunks, {type: rec.vMime || 'video/webm'}) : null;
+  const s = { id: 'm'+rec.createdAt.toString(36)+Math.random().toString(36).slice(2,6), title: rec.opts.title, createdAt: rec.createdAt, durationMs,
+    hasVideo: !!video, video, audio, notes: rec.notes, live: rec.live, transcript: [], summary: '', source:'recorded', repaired:true };
+  state.rec = null;
+  state.sessions.push(s); await save(s);
+  toast('Recording saved');
+  openSession(s.id, true);
+}
+
+/* ---------- IMPORT ---------- */
+$('#importFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value=''; if(!f) return;
+  if(state.rec){ toast('Stop the current recording first'); return; }
+  let isVideo = f.type.startsWith('video/');
+  const durationMs = await new Promise(res=>{ const m=document.createElement('video'); m.preload='metadata'; m.src=URL.createObjectURL(f); m.onloadedmetadata=()=>{ if(isVideo && !m.videoWidth) isVideo=false; res(isFinite(m.duration)?m.duration*1000:0); URL.revokeObjectURL(m.src); }; m.onerror=()=>res(0); });
+  const blob = new Blob([f], {type:f.type});
+  const s = { id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6), title: f.name.replace(/\.[^.]+$/,''), createdAt: f.lastModified||Date.now(), durationMs, hasVideo:isVideo, video: blob, audio: null, notes:[], live:[], transcript:[], summary:'', source:'imported' };
+  state.sessions.push(s); await save(s); openSession(s.id, true);
+};
+
+/* ---------- SESSION VIEW ---------- */
+let playerUrl = null;
+function openSession(id, autoTranscribe){
+  state.view='session'; state.currentId=id; renderList();
+  const s=current(); if(!s) return renderNew();
+  if(playerUrl){ URL.revokeObjectURL(playerUrl); playerUrl=null; }
+  const media = s.video || s.audio;
+  playerUrl = media ? URL.createObjectURL(media) : null;
+  const hasT = s.transcript && s.transcript.length;
+  if(!['summary','transcript','notes'].includes(state.tab)) state.tab='summary';
+  $('#main').innerHTML = `<div class="wrap">
+    <input class="title" id="sTitle" value="${esc(s.title)}">
+    <p class="sub">${esc(niceDate(s.createdAt))} · ${fmt(s.durationMs||0)} · ${s.hasVideo?'Video':'Audio'}${s.transcriptModel?' · '+(s.transcriptTask==='translate'?'translated to English':'transcribed')+' with '+esc(s.transcriptModel.split('/').pop()):''}</p>
+    ${playerUrl ? (s.hasVideo ? `<video class="player" id="player" controls preload="metadata" src="${playerUrl}"></video>` : `<audio class="player" id="player" controls preload="metadata" src="${playerUrl}"></audio>`) : ''}
+    <div class="row" style="margin-top:12px">
+      <button class="btn primary" id="btnCopyNotes" title="Copies the title, your notes and the transcript, ready to paste into your Meeting Notes page">⧉ Copy for Meeting Notes</button>
+      ${LS.get('mr_notes_url','https://claude.ai/artifact/Txp6VdDXpBTph9bs9E4LZE')?`<a class="btn" href="${esc(LS.get('mr_notes_url','https://claude.ai/artifact/Txp6VdDXpBTph9bs9E4LZE'))}" target="_blank" rel="noopener">Open Meeting Notes ↗</a>`:''}
+      <span style="flex:1"></span>
+      ${s.video?`<button class="btn small" id="dlVideo">⬇ ${s.hasVideo?'Video':'Recording'}</button>`:''}
+      ${s.audio?`<button class="btn small" id="dlAudio">⬇ Audio</button>`:''}
+      <button class="btn small" id="dlMd" ${hasT||s.summary||s.notes.length?'':'disabled'}>⬇ Notes (.md)</button>
+      <button class="btn small" id="dlTxt" ${hasT?'':'disabled'}>⬇ Transcript (.txt)</button>
+      <button class="btn small ghost" id="btnDel" title="Delete this meeting">🗑</button>
+    </div>
+    <div class="tabs">
+      <button class="tab" data-t="summary">Summary</button>
+      <button class="tab" data-t="transcript">Transcript${hasT?` (${s.transcript.length})`:''}</button>
+      <button class="tab" data-t="notes">My notes${s.notes.length?` (${s.notes.length})`:''}</button>
+    </div>
+    <div id="tabBody"></div>
+  </div>`;
+  const p=$('#player');
+  if(p){ p.addEventListener('loadedmetadata', ()=>{ if(p.duration===Infinity){ p.currentTime=1e101; p.addEventListener('timeupdate', function f(){ p.removeEventListener('timeupdate',f); p.currentTime=0; }); } }); p.addEventListener('timeupdate', highlightNow); }
+  $('#sTitle').onchange = async e => { s.title = e.target.value.trim()||s.title; await save(s); renderList(); };
+  $('#btnCopyNotes').onclick = () => copyText(exportMarkdown(s, true));
+  const dv=$('#dlVideo'); if(dv) dv.onclick = () => download(s.video, slug(s.title)+'.'+extFor(s.video));
+  const da=$('#dlAudio'); if(da) da.onclick = () => download(s.audio, slug(s.title)+'-audio.'+extFor(s.audio));
+  $('#dlMd').onclick = () => download(new Blob([exportMarkdown(s,false)],{type:'text/markdown'}), slug(s.title)+'.md');
+  $('#dlTxt').onclick = () => download(new Blob([transcriptText(s)],{type:'text/plain'}), slug(s.title)+'-transcript.txt');
+  $('#btnDel').onclick = () => confirmDelete(s);
+  document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{ state.tab=t.dataset.t; drawTab(); });
+  if(autoTranscribe && !hasT){ state.tab='transcript'; }
+  drawTab();
+  if(autoTranscribe && !hasT && LS.get('mr_autotx','1')==='1') startTranscribe(s);
+}
+function extFor(b){ const t=(b&&b.type)||''; if(t.includes('webm')) return 'webm'; if(t.includes('mp4')) return t.startsWith('audio')?'m4a':'mp4'; if(t.includes('mpeg')) return 'mp3'; if(t.includes('wav')) return 'wav'; if(t.includes('ogg')) return 'ogg'; return 'bin'; }
+function seek(sec){ const p=$('#player'); if(!p) return; p.currentTime=sec; p.play().catch(()=>{}); }
+function highlightNow(){ if(state.tab!=='transcript') return; const p=$('#player'); if(!p) return; const t=p.currentTime; const rows=[...document.querySelectorAll('.tr[data-s]')]; let cur=null; for(const r of rows){ if(+r.dataset.s<=t) cur=r; else break; } rows.forEach(r=>r.classList.toggle('now', r===cur)); }
+
+function drawTab(){
+  const s=current(); if(!s) return;
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on', t.dataset.t===state.tab));
+  const body=$('#tabBody');
+  if(state.tab==='summary') return drawSummary(s, body);
+  if(state.tab==='transcript') return drawTranscript(s, body);
+  return drawNotes(s, body);
+}
+
+function drawSummary(s, body){
+  const hasT = s.transcript && s.transcript.length;
+  const key = LS.get('mr_api_key','');
+  if(s.summary){
+    body.innerHTML = `<div class="card"><div class="md">${md(s.summary)}</div></div>
+      <div class="row"><button class="btn small" id="cpSum">⧉ Copy summary</button>${key&&hasT?'<button class="btn small" id="reSum">↻ Regenerate</button>':''}<button class="btn small ghost" id="edSum">✎ Edit / paste</button></div>`;
+    $('#cpSum').onclick=()=>copyText(s.summary);
+    const r=$('#reSum'); if(r) r.onclick=()=>summarize(s);
+    $('#edSum').onclick=()=>editSummary(s);
+    return;
+  }
+  body.innerHTML = `<div class="card">
+    ${!hasT ? `<p>Make the transcript first (Transcript tab). Then you can summarise it.</p><button class="btn primary" id="goTx">Go to Transcript</button>` : `
+      <h2>Get a summary, notes and action items</h2>
+      ${key ? `<p class="muted small">Uses your Anthropic API key from Settings.</p><button class="btn primary" id="doSum">✦ Summarise with Claude</button>` :
+      `<p><b>Option 1, no key needed:</b> click <b>Copy for Meeting Notes</b> above, paste it into your Meeting Notes page on claude.ai, and Claude writes the notes there.</p>
+       <p><b>Option 2:</b> add an Anthropic API key in <a href="#" id="openSet">Settings</a> to summarise right here.</p>`}
+      <p class="small muted" style="margin-top:14px">Already have a summary from Meeting Notes? <a href="#" id="pasteSum">Paste it here</a> to keep it with the recording.</p>`}
+  </div>`;
+  const g=$('#goTx'); if(g) g.onclick=()=>{state.tab='transcript'; drawTab();};
+  const d=$('#doSum'); if(d) d.onclick=()=>summarize(s);
+  const o=$('#openSet'); if(o) o.onclick=e=>{e.preventDefault(); openSettings();};
+  const ps=$('#pasteSum'); if(ps) ps.onclick=e=>{e.preventDefault(); editSummary(s);};
+}
+function editSummary(s){
+  const body=$('#tabBody');
+  body.innerHTML = `<div class="card"><textarea id="sumEd" style="width:100%;min-height:320px" placeholder="Paste or edit the summary (Markdown)">${esc(s.summary||'')}</textarea>
+    <div class="row" style="margin-top:10px;justify-content:flex-end"><button class="btn" id="sumCancel">Cancel</button><button class="btn primary" id="sumSave">Save</button></div></div>`;
+  $('#sumCancel').onclick=()=>drawTab();
+  $('#sumSave').onclick=async()=>{ s.summary=$('#sumEd').value.trim(); await save(s); renderList(); drawTab(); };
+}
+
+function drawTranscript(s, body){
+  const hasT = s.transcript && s.transcript.length;
+  const running = state.tx && state.tx.id===s.id;
+  const defModel = LS.get('mr_model', MODELS[1].id);
+  const controls = `<div class="card" id="txCard">
+    ${running ? `<h2>Transcribing…</h2><div class="progress"><div id="txBar"></div></div><div class="small muted" id="txMsg">Starting…</div><div class="row" style="margin-top:10px"><button class="btn small" id="txCancel">Cancel</button></div>` : `
+    <h2>${hasT?'Re-transcribe':'Make the transcript'}</h2>
+    <p class="small muted" style="margin-top:-4px">Runs on this computer with Whisper, so nothing is uploaded. The model downloads once (internet needed the first time). It usually takes a few minutes for an hour's meeting with a decent laptop; Balanced is slower.</p>
+    <div class="grid2"><select id="txModel">${MODELS.map(m=>`<option value="${m.id}" ${m.id===defModel?'selected':''}>${esc(m.label)}</option>`).join('')}</select>
+    <select id="txLang">${LANGS.map(l=>`<option value="${l.v}" ${l.v===LS.get('mr_lang','english')?'selected':''}>Language spoken: ${l.l}</option>`).join('')}</select></div>
+    <select id="txTask" class="w100" style="margin-top:10px;width:100%"><option value="transcribe" ${LS.get('mr_task','transcribe')==='transcribe'?'selected':''}>Write it in the language spoken</option><option value="translate" ${LS.get('mr_task','transcribe')==='translate'?'selected':''}>Translate to English (for Hindi, Kannada or other non-English meetings)</option></select>
+    <p class="small muted" id="txHint" style="margin:6px 0 0"></p>
+    <div class="row" style="margin-top:12px"><button class="btn primary" id="txGo">${hasT?'↻ Re-transcribe':'▶ Transcribe'}</button></div>`}
+  </div>`;
+  let list='';
+  if(hasT){
+    list = `<div class="card"><div class="row" style="margin-bottom:10px"><input type="text" id="txSearch" placeholder="Search transcript" style="flex:1"><button class="btn small" id="cpTx">⧉ Copy</button></div>
+      <div id="txList">${s.transcript.map(t=>`<div class="tr" data-s="${t.start}"><span class="ts" data-seek="${t.start}">${fmt(t.start*1000)}</span><span class="x">${esc(t.text)}</span></div>`).join('')}</div></div>`;
+  } else if(s.live && s.live.length){
+    list = `<div class="card"><h2>Live captions <span class="small muted" style="font-weight:400">· your mic only, rough</span></h2>${s.live.map(l=>`<div class="tr"><span class="ts" data-seek="${l.t/1000}">${fmt(l.t)}</span><span class="x">${esc(l.text)}</span></div>`).join('')}</div>`;
+  }
+  body.innerHTML = (hasT && !running ? list + `<details class="card"><summary class="small muted" style="cursor:pointer">Transcript looks off? Re-transcribe with a different model or language</summary><div style="margin-top:12px">${controls.replace('<div class="card" id="txCard">','<div id="txCard">')}</div></details>` : controls + list);
+  body.querySelectorAll('[data-seek]').forEach(el=>el.onclick=()=>seek(+el.dataset.seek));
+  const hint=()=>{ const h=$('#txHint'); if(!h) return; const tr=$('#txTask').value==='translate', lg=$('#txLang').value, md=$('#txModel').value;
+    h.textContent = !tr ? (lg==='kannada' ? 'Tip: Kannada works best with the Best model, and is still rough.' : lg==='hindi' ? 'Tip: use Balanced or Best for Hindi.' : '')
+      : lg==='english' ? 'The meeting is set to English, so there is nothing to translate. Choose the language spoken.'
+      : md.includes('turbo') ? 'The Best model cannot translate, so Balanced (Whisper Small) will be used for translation.'
+      : lg==='' ? 'Auto-detect plus translate works, but choosing the language spoken gives better results.' : 'Translation quality is good for Hindi; rougher for Kannada.'; };
+  ['#txTask','#txLang','#txModel'].forEach(id=>{ const el=$(id); if(el) el.onchange=hint; }); hint();
+  const go=$('#txGo'); if(go) go.onclick=()=>{ LS.set('mr_model',$('#txModel').value); LS.set('mr_lang',$('#txLang').value); LS.set('mr_task',$('#txTask').value); startTranscribe(s, $('#txModel').value, $('#txLang').value, $('#txTask').value); };
+  const c=$('#txCancel'); if(c) c.onclick=()=>{ if(state.tx) state.tx.cancel=true; };
+  const cp=$('#cpTx'); if(cp) cp.onclick=()=>copyText(transcriptText(s));
+  const se=$('#txSearch'); if(se) se.oninput=()=>{ const q=se.value.trim().toLowerCase(); let first=null; body.querySelectorAll('#txList .tr').forEach(r=>{ const hit=q && r.textContent.toLowerCase().includes(q); r.classList.toggle('hit',!!hit); if(hit&&!first) first=r; }); if(first) first.scrollIntoView({block:'center'}); };
+  if(running) updateTxUI();
+}
+
+function drawNotes(s, body){
+  body.innerHTML = `<div class="card">
+    <div class="notes-in"><input type="text" id="pNote" placeholder="Add a note at the current playback time"><button class="btn" id="pAdd">Add</button></div>
+    <div class="nlist" id="pList">${s.notes.length? s.notes.slice().sort((a,b)=>a.t-b.t).map((n,i)=>`<div class="n"><span class="ts" data-seek="${n.t/1000}">${fmt(n.t)}</span><span class="kind">${esc(n.kind)}</span><span style="flex:1">${esc(n.text)}</span><button class="btn small ghost" data-del="${s.notes.indexOf(n)}" title="Remove">✕</button></div>`).join('') : '<div class="muted small">No notes yet.</div>'}</div></div>`;
+  body.querySelectorAll('[data-seek]').forEach(el=>el.onclick=()=>seek(+el.dataset.seek));
+  body.querySelectorAll('[data-del]').forEach(el=>el.onclick=async()=>{ s.notes.splice(+el.dataset.del,1); await save(s); drawTab(); });
+  const add=async()=>{ const v=$('#pNote').value.trim(); if(!v) return; const p=$('#player'); s.notes.push({t:(p?p.currentTime:0)*1000, kind:'Note', text:v}); await save(s); drawTab(); };
+  $('#pAdd').onclick=add; $('#pNote').onkeydown=e=>{ if(e.key==='Enter') add(); };
+}
+
+function confirmDelete(s){
+  const body=$('#tabBody');
+  body.innerHTML = `<div class="card" style="border-color:var(--rec)"><h2>Delete "${esc(s.title)}"?</h2><p>This removes the recording, transcript and notes from this computer. It can't be undone. Download anything you want to keep first.</p>
+    <div class="row"><button class="btn" id="dNo">Keep it</button><button class="btn rec" id="dYes">Delete for good</button></div></div>`;
+  $('#dNo').onclick=()=>drawTab();
+  $('#dYes').onclick=async()=>{ await Store.del(s.id); state.sessions=state.sessions.filter(x=>x.id!==s.id); toast('Deleted'); renderNew(); };
+}
+
+/* ---------- TRANSCRIPTION (Whisper in a worker) ---------- */
+const WORKER_SRC = `
+import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
+env.allowLocalModels = false;
+try { env.useBrowserCache = (typeof caches !== 'undefined'); } catch(e) { env.useBrowserCache = false; }
+let asr = null;
+async function load(model, prefer){
+  const opts = d => ({ device: d, dtype: d === 'webgpu' ? { encoder_model: 'fp32', decoder_model_merged: 'q4' } : 'q8', progress_callback: p => self.postMessage({ type: 'progress', p }) });
+  if (prefer === 'webgpu') {
+    try { asr = await pipeline('automatic-speech-recognition', model, opts('webgpu')); return 'webgpu'; }
+    catch (e) { self.postMessage({ type: 'log', msg: 'WebGPU unavailable, using CPU: ' + (e && e.message) }); }
+  }
+  asr = await pipeline('automatic-speech-recognition', model, opts('wasm'));
+  return 'wasm';
+}
+self.onmessage = async (e) => {
+  const m = e.data;
+  try {
+    if (m.type === 'load') { const d = await load(m.model, m.prefer); self.postMessage({ type: 'ready', device: d }); }
+    else if (m.type === 'run') {
+      const o = { task: m.task === 'translate' ? 'translate' : 'transcribe', return_timestamps: true };
+      if (m.language) o.language = m.language;
+      const out = await asr(m.audio, o);
+      self.postMessage({ type: 'result', id: m.id, text: out.text || '', chunks: out.chunks || [] });
+    }
+  } catch (err) { self.postMessage({ type: 'error', id: m.id, msg: String((err && err.message) || err) }); }
+};`;
+
+function getWorker(model, onProg){
+  if(state.worker && state.workerModel===model) return Promise.resolve(state.worker);
+  if(state.worker){ state.worker.terminate(); state.worker=null; }
+  const w = new Worker(URL.createObjectURL(new Blob([WORKER_SRC],{type:'text/javascript'})), {type:'module'});
+  state.worker = w; state.workerModel = null;
+  return new Promise((res,rej)=>{
+    const files={};
+    w.onmessage = e => { const m=e.data;
+      if(m.type==='progress'){ const p=m.p||{}; if(p.status==='progress' && p.file){ files[p.file]={l:p.loaded||0,t:p.total||0}; let L=0,T=0; for(const k in files){ L+=files[k].l; T+=files[k].t; } onProg(`Downloading the speech model (one-time): ${T?Math.round(L/T*100):0}% · ${mb(L)} of ${mb(T)}`, T?L/T:0); } else if(p.status==='ready'||p.status==='done'){ onProg('Loading the speech model…', 1); } }
+      else if(m.type==='ready'){ state.workerModel=model; state.workerDevice=m.device; res(w); }
+      else if(m.type==='error'){ state.worker=null; w.terminate(); rej(new Error(m.msg)); }
+      else if(m.type==='log'){ console.log(m.msg); }
+    };
+    w.onerror = e => { state.worker=null; w.terminate(); rej(new Error('Couldn\'t start the transcription engine. It needs an internet connection the first time. '+(e.message||''))); };
+    w.postMessage({type:'load', model, prefer: ('gpu' in navigator) ? 'webgpu' : 'wasm'});
+  });
+}
+function runChunk(w, audio, language, task){
+  return new Promise((res,rej)=>{ const id=Math.random(); w.onmessage=e=>{ const m=e.data; if(m.id!==id) return; if(m.type==='result') res(m); else if(m.type==='error') rej(new Error(m.msg)); }; w.postMessage({type:'run', id, audio, language, task}, [audio.buffer]); });
+}
+async function decodeTo16k(blob){
+  const ab = await blob.arrayBuffer();
+  const ac = new AudioContext({sampleRate:16000});
+  try{
+    const buf = await ac.decodeAudioData(ab);
+    if(buf.numberOfChannels===1) return buf.getChannelData(0).slice();
+    const out = new Float32Array(buf.length); const n=buf.numberOfChannels;
+    for(let c=0;c<n;c++){ const d=buf.getChannelData(c); for(let i=0;i<d.length;i++) out[i]+=d[i]/n; }
+    return out;
+  } finally { ac.close().catch(()=>{}); }
+}
+function rms(a){ let s=0; for(let i=0;i<a.length;i+=4) s+=a[i]*a[i]; return Math.sqrt(s/(a.length/4)); }
+const JUNK = /^\s*(\[.*\]|\(.*\)|♪+|\.+|you|thank you\.?|thanks for watching!?)\s*$/i;
+
+function updateTxUI(){ const tx=state.tx; if(!tx) return; const b=$('#txBar'), m=$('#txMsg'); if(b) b.style.width=Math.round(tx.frac*100)+'%'; if(m) m.textContent=tx.msg; }
+async function startTranscribe(s, model, lang, task){
+  if(state.tx){ toast('A transcription is already running'); return; }
+  model = model || LS.get('mr_model', MODELS[1].id);
+  lang = (lang===undefined) ? LS.get('mr_lang','english') : lang;
+  task = task || LS.get('mr_task','transcribe');
+  if(lang==='english') task = 'transcribe';
+  if(task==='translate' && model.includes('turbo')) model = 'onnx-community/whisper-small'; // turbo was not trained to translate
+  const tx = state.tx = { id:s.id, frac:0, msg:'Preparing audio…', cancel:false };
+  if(state.currentId===s.id){ state.tab='transcript'; drawTab(); }
+  try{
+    const src = s.audio || s.video;
+    const pcm = await decodeTo16k(src);
+    tx.msg='Loading the speech model…'; updateTxUI();
+    const w = await getWorker(model, (msg,f)=>{ tx.msg=msg; tx.frac=f*0.15; updateTxUI(); });
+    const SR=16000, CH=30*SR, n=Math.ceil(pcm.length/CH);
+    const segs=[]; const t0=performance.now(); let done=0, spoken=0;
+    for(let i=0;i<n;i++){
+      if(tx.cancel) throw new Error('cancelled');
+      const start=i*CH; const part=pcm.slice(start, Math.min(start+CH, pcm.length));
+      if(part.length < SR*0.8 || rms(part) < 0.003){ done++; continue; }
+      const r = await runChunk(w, part, lang||null, task);
+      const off = start/SR;
+      if(r.chunks && r.chunks.length){ for(const c of r.chunks){ const txt=(c.text||'').trim(); if(!txt || JUNK.test(txt)) continue; const ts=(c.timestamp && c.timestamp[0]!=null)?c.timestamp[0]:0; segs.push({start: +(off+ts).toFixed(2), text: txt}); } }
+      else if(r.text && !JUNK.test(r.text)) segs.push({start: off, text: r.text.trim()});
+      done++; spoken++;
+      const per=(performance.now()-t0)/spoken; const left=Math.round(per*(n-done)/1000);
+      tx.frac = 0.15 + 0.85*done/n;
+      tx.msg = `Transcribing ${fmt(Math.min(pcm.length, (i+1)*CH)/SR*1000)} of ${fmt(pcm.length/SR*1000)}${spoken>1?` · about ${left>90?Math.round(left/60)+' min':left+' s'} left`:''} · ${state.workerDevice==='webgpu'?'using your GPU':'using your CPU'}`;
+      updateTxUI();
+      if(spoken % 10 === 0){ s.transcript = segs.slice(); await save(s); }
+    }
+    s.transcript = mergeSegs(segs); s.transcriptModel = model; s.transcriptTask = task; await save(s);
+    state.tx = null; toast(s.transcript.length ? 'Transcript ready' : 'No speech was found in this recording');
+  }catch(e){
+    state.tx = null;
+    if(e.message!=='cancelled') toast('Transcription stopped: '+e.message, true); else toast('Transcription cancelled');
+  }
+  renderList();
+  if(state.currentId===s.id && state.view==='session'){ openSession(s.id); }
+}
+function mergeSegs(segs){ // join very short fragments so lines read naturally
+  const out=[];
+  for(const s of segs){ const last=out[out.length-1]; if(last && last.text.length<60 && !/[.?!]$/.test(last.text) && s.start-last.start<12){ last.text += ' ' + s.text; } else out.push({...s}); }
+  return out;
+}
+
+/* ---------- EXPORT ---------- */
+function transcriptText(s){ return (s.transcript||[]).map(t=>`[${fmt(t.start*1000)}] ${t.text}`).join('\n'); }
+function notesText(s){ return (s.notes||[]).slice().sort((a,b)=>a.t-b.t).map(n=>`- [${fmt(n.t)}] ${n.kind!=='Note'?n.kind+': ':''}${n.text}`).join('\n'); }
+function exportMarkdown(s, forNotesApp){
+  const parts=[`# ${s.title}`, `Date: ${niceDate(s.createdAt)}  \nDuration: ${fmt(s.durationMs||0)}`];
+  if(s.summary && !forNotesApp) parts.push(s.summary);
+  if(s.notes && s.notes.length) parts.push('## My notes during the meeting\n'+notesText(s));
+  if(s.transcript && s.transcript.length) parts.push('## Transcript\n'+transcriptText(s));
+  else if(s.live && s.live.length) parts.push('## Rough live captions (my mic only)\n'+s.live.map(l=>`[${fmt(l.t)}] ${l.text}`).join('\n'));
+  return parts.join('\n\n');
+}
+
+/* ---------- SUMMARY via Anthropic API (optional) ---------- */
+const SUMMARY_PROMPT = `Write clear, practical meeting notes from the material below. Use simple Indian/British English.
+
+Rules:
+- Use only what is in the transcript and the notes. Never invent names, numbers, dates, fees or commitments.
+- The transcript is machine-made and has no speaker names. Only say who said something when it is obvious from context.
+- If a word is clearly mis-transcribed, use the likely meaning, but don't add facts.
+- Treat the person's own notes (Highlight / Action / Decision / Question) as strong signals of what mattered.
+
+Format in Markdown with these sections (leave a section out only if there is truly nothing for it):
+## Summary
+3–5 sentences: what the meeting was about and where it landed.
+## Key points
+Bullets, grouped under ### topic headings if several topics came up.
+## Decisions
+## Action items
+- [ ] Task — Owner (if stated) — Due (if stated)
+## Open questions
+## Suggested next step
+One or two lines.`;
+async function summarize(s){
+  const key = LS.get('mr_api_key',''); if(!key){ openSettings(); return; }
+  const body=$('#tabBody'); body.innerHTML = `<div class="card"><h2>Summarising…</h2><p class="muted small">Claude is reading the transcript. This usually takes 20–60 seconds.</p><div class="progress"><div style="width:35%"></div></div></div>`;
+  try{
+    const r = await fetch('https://api.anthropic.com/v1/messages', { method:'POST', headers:{ 'content-type':'application/json', 'x-api-key':key, 'anthropic-version':'2023-06-01', 'anthropic-dangerous-direct-browser-access':'true' },
+      body: JSON.stringify({ model: LS.get('mr_api_model','claude-sonnet-5-5'), max_tokens: 4000, messages:[{ role:'user', content: SUMMARY_PROMPT + '\n\n---\n\n' + exportMarkdown(s, true) }] }) });
+    const j = await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error((j.error && j.error.message) || ('HTTP '+r.status));
+    s.summary = (j.content||[]).map(c=>c.text||'').join('').trim();
+    await save(s); renderList(); toast('Summary ready');
+  }catch(e){ toast('Summary failed: '+e.message, true); }
+  if(state.currentId===s.id){ state.tab='summary'; drawTab(); }
+}
+
+/* ---------- tiny markdown renderer ---------- */
+function inline(t){ return esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/(^|[^*])\*(?!\s)(.+?)\*(?!\*)/g,'$1<i>$2</i>').replace(/`(.+?)`/g,'<code>$1</code>'); }
+function md(src){
+  const lines=String(src).split('\n'); let html='', inList=false;
+  const close=()=>{ if(inList){ html+='</ul>'; inList=false; } };
+  for(const raw of lines){ const l=raw.trimEnd();
+    let m;
+    if(!l.trim()){ close(); continue; }
+    if((m=l.match(/^(#{1,4})\s+(.*)/))){ close(); const lv=Math.min(3,Math.max(2,m[1].length)); html+=`<h${lv}>${inline(m[2])}</h${lv}>`; continue; }
+    if((m=l.match(/^\s*[-*]\s+\[( |x|X)\]\s+(.*)/))){ if(!inList){ html+='<ul>'; inList=true; } html+=`<li class="task">${m[1].trim()?'☑':'☐'} ${inline(m[2])}</li>`; continue; }
+    if((m=l.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)/))){ if(!inList){ html+='<ul>'; inList=true; } html+=`<li>${inline(m[1])}</li>`; continue; }
+    close(); html+=`<p>${inline(l)}</p>`;
+  }
+  close(); return html;
+}
+
+/* ---------- settings ---------- */
+function openSettings(){
+  const d=$('#settings');
+  $('#apiKey').value = LS.get('mr_api_key','');
+  $('#apiModel').value = LS.get('mr_api_model','claude-sonnet-5-5');
+  $('#defModel').innerHTML = MODELS.map(m=>`<option value="${m.id}">${esc(m.label)}</option>`).join('');
+  $('#defModel').value = LS.get('mr_model', MODELS[1].id);
+  $('#notesUrl').value = LS.get('mr_notes_url','https://claude.ai/artifact/Txp6VdDXpBTph9bs9E4LZE');
+  d.showModal();
+}
+$('#btnSettings').onclick = openSettings;
+$('#setCancel').onclick = () => $('#settings').close();
+$('#setSave').onclick = () => {
+  LS.set('mr_api_key', $('#apiKey').value.trim()); LS.set('mr_api_model', $('#apiModel').value); LS.set('mr_model', $('#defModel').value);
+  const u=$('#notesUrl').value.trim(); LS.set('mr_notes_url', /^https:\/\//.test(u)?u:'');
+  $('#settings').close(); toast('Settings saved');
+  if(state.view==='session') openSession(state.currentId);
+};
+
+
+/* ---------- repair recordings saved by v1 (a length-fix step broke the WebM structure: players stopped after ~1 s) ---------- */
+async function repairWebm(blob){
+  if(!blob || !/webm/.test(blob.type||'')) return null;
+  const HEAD = Math.min(blob.size, 65536);
+  const b = new Uint8Array(await blob.slice(0, HEAD).arrayBuffer());
+  const find = sig => { outer: for(let i=0;i<=b.length-4;i++){ for(let k=0;k<4;k++) if(b[i+k]!==sig[k]) continue outer; return i; } return -1; };
+  let changed = false;
+  for(const sig of [[0x18,0x53,0x80,0x67],[0x1F,0x43,0xB6,0x75]]){ // Segment, first Cluster
+    const i = find(sig); if(i<0 || i+5>b.length) continue;
+    const first = b[i+4]; let L=1; while(L<=8 && !(first & (0x80>>(L-1)))) L++; if(L>8) continue;
+    const unknown = [ (0xFF>>L) | (0x80>>(L-1)) ].concat(Array(L-1).fill(0xFF));
+    if(unknown.every((v,k)=>b[i+4+k]===v)) continue;
+    unknown.forEach((v,k)=>b[i+4+k]=v); changed = true;
+  }
+  return changed ? new Blob([b, blob.slice(HEAD)], {type: blob.type}) : null;
+}
+async function repairOld(){
+  let n=0;
+  for(const s of state.sessions){
+    if(s.repaired || s.source!=='recorded') continue;
+    try{
+      const v = await repairWebm(s.video); if(v){ s.video=v; n++; }
+      const a = await repairWebm(s.audio); if(a){ s.audio=a; }
+      s.repaired = true; await save(s);
+    }catch(e){ console.warn('repair failed', e); }
+  }
+  if(n) toast(`Repaired ${n} earlier recording${n>1?'s':''}. They now play in full.`);
+}
+
+/* ---------- boot ---------- */
+$('#btnNew').onclick = () => { if(state.rec){ toast('Already recording'); return; } renderNew(); };
+$('#search').oninput = e => { state.query=e.target.value; renderList(); };
+(async function boot(){
+  if(location.protocol!=='file:' && location.protocol!=='https:' && location.hostname!=='localhost'){ toast('Open this file directly in Chrome for recording to work', true); }
+  state.sessions = await Store.all();
+  if(!Store.ok) $('#storageInfo').textContent = 'Not saved: download your files';
+  try{ const est = await navigator.storage.estimate(); if(est && est.usage) $('#storageInfo').textContent = 'Saved on this computer · '+mb(est.usage); }catch(e){}
+  await repairOld();
+  renderNew();
+})();
+</script>
+</body>
+</html>

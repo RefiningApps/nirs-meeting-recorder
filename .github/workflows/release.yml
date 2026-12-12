@@ -1,0 +1,62 @@
+name: Build and publish installers (Free)
+# Run it from the Actions tab (Run workflow) when a Free release should go out.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: npm ci
+      - run: python src/build.py
+      - run: npx electron-builder --win nsis --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            dist/NiRS-Meeting-Recorder-Free-Setup.exe
+            dist/NiRS-Meeting-Recorder-Free-Setup.exe.blockmap
+            dist/latest.yml
+  mac:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: npm ci
+      - run: python src/build.py
+      - run: npx electron-builder --mac --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: |
+            dist/NiRS-Meeting-Recorder-Free-Mac.dmg
+            dist/NiRS-Meeting-Recorder-Free-Mac.dmg.blockmap
+            dist/NiRS-Meeting-Recorder-Free-Mac.zip
+            dist/NiRS-Meeting-Recorder-Free-Mac.zip.blockmap
+            dist/latest-mac.yml
+  publish:
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - name: Publish the release with all files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(node -p "require('./package.json').version"); V=v$VER
+          cd out
+          if gh release view "$V" >/dev/null 2>&1; then gh release upload "$V" * --clobber; gh release edit "$V" --draft=false --latest
+          else gh release create "$V" * --target main --latest --title "NiRS Meeting Recorder Free $VER" --notes "NiRS Meeting Recorder Free $VER"; fi

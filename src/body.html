@@ -1,0 +1,80 @@
+<div class="app">
+  <aside>
+    <div class="brand"><span class="dot"></span> NiRS Meeting Recorder</div>
+    <div class="side-actions">
+      <button class="btn primary" id="btnNew">● New recording</button>
+      <label class="btn" title="Add a recording you already have (Zoom/Meet/phone recording) to your library">Import file<input type="file" id="importFile" accept="audio/*,video/*" hidden></label>
+    </div>
+    <div id="txBanner"></div>
+    <div id="migrateBar"></div>
+    <input class="search" id="search" placeholder="Search meetings and transcripts">
+    <button class="asklink" id="btnAskAll" hidden title="Ask one question about many meetings">✦ Ask across meetings</button>
+    <div id="folders"></div>
+    <div id="chips"></div>
+    <div class="list" id="list"></div>
+    <div class="side-foot"><span id="foot"></span><button class="btn small fbbtn" id="btnFeedback" title="Send feedback, report a problem or suggest an idea">Feedback</button><button class="btn small ghost" id="btnSettings">⚙ Settings</button></div>
+  </aside>
+  <div class="split" id="split" title="Drag to resize · double-click to reset"></div>
+  <button class="sidetog" id="sideTog" title="Show meetings">☰</button>
+  <main id="main"></main>
+</div>
+
+<dialog id="settings">
+  <div class="row sethead"><h2 style="flex:1;margin:0">Settings</h2><button class="btn small ghost" id="setX" title="Close without saving">✕</button></div>
+  <div class="row small updrow"><span id="appVer" class="muted"></span><button class="btn small" id="updChk">Check for updates</button><span id="updMsg" class="muted"></span></div>
+  <label>Appearance</label>
+  <div class="row"><div class="seg" id="themeSeg"><button data-th="system">Match Windows</button><button data-th="light">Light</button><button data-th="dark">Dark</button></div>
+    <div class="row" style="gap:6px;margin-left:auto"><span class="small muted">Text size</span><button class="btn small" id="zOut" title="Ctrl + Minus">A−</button><span class="small" id="zVal" style="min-width:40px;text-align:center">100%</span><button class="btn small" id="zIn" title="Ctrl + Plus">A+</button></div></div>
+  <label>Where recordings are saved</label>
+  <div id="placesBox"><div class="row"><span>📁 <b id="driveName"></b></span><button class="btn small" id="setDrive">Change folder…</button></div></div>
+  <div id="licWrap"><label>NiRS Meeting Recorder Pro</label><div id="licBox"></div></div>
+  <div id="engineBox" hidden>
+    <div id="gemOnly">
+    <label for="txEngine">Transcripts and notes</label>
+    <select id="txEngine"><option value="gemini">Gemini: most accurate (needs a Gemini API key)</option><option value="local">On this laptop: free and private, draft quality</option></select>
+    <label for="gemKey">Gemini API key</label>
+    <input type="password" id="gemKey" placeholder="AIza…" autocomplete="off">
+    <div class="row" style="margin-top:6px"><button class="btn small" id="gemTest">Check key</button><span class="small muted" id="gemMsg"></span></div>
+    <details class="guide"><summary>How to get a Gemini API key (5 minutes)</summary>
+      <ol>
+        <li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> and sign in with your Google account.</li>
+        <li>Choose how you'll pay:
+          <ul><li><b>Free:</b> no card needed, with daily limits. Google may use your meeting audio and transcripts to improve its products.</li>
+          <li><b>Paid (recommended for client or candidate calls):</b> in AI Studio, click <b>Set up billing</b> and add a card. Google doesn't use your meetings, and costs are usually a few rupees per meeting hour. If you have Google AI Pro, claim your monthly credits at <a href="https://developers.google.com/program/my-benefits" target="_blank" rel="noopener">Google Developer Program</a>.</li></ul></li>
+        <li>Click <b>Create API key</b>, then copy the key (it starts with <code>AIza</code>).</li>
+        <li>Paste it above, click <b>Check key</b>, then <b>Save</b>.</li>
+      </ol>
+      <p class="small muted"><b>Problems?</b> "Key not valid": copy it again without spaces. "Usage limit reached": you've hit the free daily limit; wait or switch on billing. "Buy credits" screen: some accounts need a small prepayment before credits can be used; it stays as your balance.</p>
+    </details>
+    </div>
+    <label class="optline">After each meeting <select id="autoAll"><option value="ask">Ask me whether to keep and transcribe it</option><option value="auto">Always keep and transcribe (with notes)</option></select></label>
+    <label class="optline"><input type="checkbox" id="dropVoice"> After a transcript, delete the separate voice files (saves about two-thirds of the audio space)</label>
+    <div id="gemOnly2">
+    <label for="gemModel">Gemini model (leave blank for the latest Flash)</label>
+    <input type="text" id="gemModel" placeholder="gemini-flash-latest">
+    </div>
+    <label for="vidKeep">Save space</label>
+    <select id="vidKeep"><option value="0">Keep videos forever</option><option value="7">Delete videos after 7 days</option><option value="30">Delete videos after 30 days</option><option value="90">Delete videos after 90 days</option></select>
+    <p class="small muted" id="vidInfo">Audio, transcript and notes are always kept. Meetings marked Kept keep their video. Deleted videos go to the Recycle Bin (or Google Drive's Trash).</p>
+  </div>
+  <label for="defModel">On-this-laptop transcript quality</label>
+  <select id="defModel"></select>
+  <div class="row setfoot">
+    <button class="btn small ghost" id="tourAgain" hidden>Show the tour again</button>
+    <button class="btn small ghost" id="cpErrs" hidden title="Copies the last errors so you can send them for help">⧉ Copy recent errors</button><span style="flex:1"></span>
+    <button class="btn" id="setCancel">Cancel</button>
+    <button class="btn primary" id="setSave">Save</button>
+  </div>
+</dialog>
+
+<dialog id="feedback">
+  <h2>Send feedback</h2>
+  <p class="small muted" style="margin-top:-4px">Goes straight to the person who makes this app.</p>
+  <div class="seg" id="fbType"><button data-fb="Bug" class="on">Something's wrong</button><button data-fb="Idea">Idea</button><button data-fb="Question">Question</button></div>
+  <label for="fbMsg">Your message</label>
+  <textarea id="fbMsg" rows="5" style="width:100%" placeholder="The notes didn't appear for my Monday meeting…"></textarea>
+  <label for="fbWho">Your name or email (optional, so we can reply)</label>
+  <input type="text" id="fbWho" placeholder="name@company.com">
+  <p class="small muted" id="fbInfo">Your app version and recent error messages (without meeting names) are included. Recordings, transcripts and notes are never sent.</p>
+  <div class="row" style="justify-content:flex-end;margin-top:16px"><span class="small muted" id="fbMsgOut" style="flex:1"></span><button class="btn" id="fbCancel">Cancel</button><button class="btn primary" id="fbSend">Send</button></div>
+</dialog>

@@ -1,0 +1,88 @@
+{
+  "name": "nirs-meeting-recorder",
+  "version": "1.3.0",
+  "description": "Records meetings and makes transcripts and notes",
+  "main": "electron/main.js",
+  "scripts": {
+    "build": "python3 src/build.py",
+    "start": "electron .",
+    "dist": "python3 src/build.py && electron-builder --win nsis"
+  },
+  "author": "NiRS Solutions Private Limited",
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "productName": "NiRS Meeting Recorder Free",
+  "build": {
+    "appId": "work.nirs.meetingrecorder.free",
+    "productName": "NiRS Meeting Recorder Free",
+    "files": [
+      "electron/**",
+      "app/**",
+      "build/*.png"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "NiRS Meeting Recorder Free",
+      "artifactName": "NiRS-Meeting-Recorder-Free-Setup.exe"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "RefiningApps",
+        "repo": "nirs-meeting-recorder",
+        "releaseType": "draft"
+      }
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.png",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "artifactName": "NiRS-Meeting-Recorder-Free-Mac.${ext}",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "NiRS Meeting Recorder records your voice during meetings you choose to record.",
+        "NSAudioCaptureUsageDescription": "NiRS Meeting Recorder records the meeting sound playing on this Mac when you start a recording.",
+        "NSScreenCaptureUsageDescription": "NiRS Meeting Recorder records the screen or window you choose for a meeting."
+      }
+    },
+    "dmg": {
+      "title": "NiRS Meeting Recorder Free",
+      "artifactName": "NiRS-Meeting-Recorder-Free-Mac.${ext}"
+    },
+    "afterSign": "build/adhoc-sign.js"
+  },
+  "dependencies": {
+    "docx": "^9.16.2",
+    "electron-updater": "^6.8.11"
+  },
+  "homepage": "https://github.com/RefiningApps/nirs-meeting-recorder",
+  "license": "GPL-3.0-only",
+  "repository": "github:RefiningApps/nirs-meeting-recorder"
+}
