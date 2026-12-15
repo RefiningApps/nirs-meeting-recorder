@@ -10,11 +10,12 @@ Record any meeting on your laptop: Zoom, Google Meet, Teams, WhatsApp calls, any
 - Transcripts on your laptop (Whisper). Nothing is uploaded.
 - Notes in six formats (Auto, Client, Vendor, Internal, Interview, Training): key facts with units, GST and conditions, what was Agreed / Proposed / Still open, promises on both sides, and two WhatsApp drafts. Made with any AI you already use (copy, paste, done).
 - **Send to AI:** one click copies a meeting with a ready instruction (minutes, follow-up email, WhatsApp message, task list) and opens ChatGPT, Claude, Gemini or Copilot.
-- Import recordings from your phone or other apps.
+- Import recordings from your phone or other apps, one at a time or a whole folder at once.
+- Stops by itself when the recorded window closes, asks "Is the meeting over?" when nobody has spoken for a while, and has shortcuts you can change (Ctrl + Alt + R to start/stop by default).
 - Windows, with a Mac beta.
 
 ## Pro
-[NiRS Meeting Recorder Pro](https://github.com/RefiningApps/meeting-recorder-releases/releases/latest) adds Gemini transcripts (most accurate, good with Hindi–English), automatic notes, Ask about your meetings, and Connect to Claude. 14-day free trial; your recordings and notes are always yours, even after the trial.
+[NiRS Meeting Recorder Pro](https://github.com/RefiningApps/meeting-recorder-releases/releases/latest) adds Gemini transcripts (most accurate, good with Hindi–English, only the sound is sent), automatic notes, Ask about your meetings, Connect to Claude, cut & trim, and HD / Full HD video. 15-day free trial; your recordings and notes are always yours, even after the trial.
 
 ## Download
 See [Releases](../../releases/latest). The app isn't code-signed yet, so Windows may show "Windows protected your PC": click **More info → Run anyway**. On a Mac, right-click the app and choose **Open** the first time.

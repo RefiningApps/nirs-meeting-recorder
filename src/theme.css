@@ -255,3 +255,16 @@ details.more{margin-top:10px}details.more summary{cursor:pointer;color:var(--acc
 #settings .sethead{position:sticky;top:0;z-index:2;background:var(--panel);padding:20px 0 6px;margin:0}
 #settings .updrow{gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 6px}
 #settings .setfoot{flex-wrap:nowrap;gap:6px;position:sticky;bottom:0;z-index:2;background:var(--panel);padding:12px 0 18px;margin-top:22px;border-top:1px solid var(--line)}
+/* the Pro/trial bar sits above the app and the app fills the rest of the window, so the page itself never scrolls */
+@media (min-width:761px){
+  body{display:flex;flex-direction:column;height:100vh;overflow:hidden}
+  body > .app{flex:1 1 auto;min-height:0;height:auto;grid-template-rows:minmax(0,1fr)}
+  body > .app > main, body > .app > aside{min-height:0}
+}
+#proBar{flex:none;margin:0;border-radius:0;border-left:0;border-right:0;border-top:0}
+body.recbar-on #proBar{display:none}
+/* sticky meeting header: easy to read while scrolling a long transcript */
+.tabs.stuck{box-shadow:0 6px 12px -10px rgba(0,0,0,.35)}
+.tabs .tt{font-size:16px;color:var(--ink)}
+.tabs .tab{font-size:14.5px}
+.tabs.stuck .tt{max-width:50%}

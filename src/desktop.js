@@ -55,20 +55,27 @@ const DeskFS = window.desk ? (() => {
     async chooseSource(needPicture) {
       if (!(await macScreenOk())) throw Object.assign(new Error('Cancelled'), { name: 'NotAllowedError' });
       const list = await desk.sources();
-      if (DeskFS.reuse) { DeskFS.reuse = false; const prev = list.find(x => x.id === DeskFS.lastSource); if (prev) return desk.chooseSource(prev.id); }
-      if (!needPicture) { const s = list.find(x => x.screen) || list[0]; if (!s) throw Object.assign(new Error('No screen found'), { name: 'NotFoundError' }); return desk.chooseSource(s.id); }
+      if (DeskFS.reuse) { DeskFS.reuse = false; const prev = list.find(x => x.id === DeskFS.lastSource); if (prev) { DeskFS.curSource = prev.id; return desk.chooseSource(prev.id); } }
+      if (!needPicture) { const s = list.find(x => x.screen) || list[0]; if (!s) throw Object.assign(new Error('No screen found'), { name: 'NotFoundError' }); DeskFS.curSource = s.id; return desk.chooseSource(s.id); }
+      // meeting windows first, then screens, then everything else
+      const MEET = /\b(meet|zoom|teams|webex|whatsapp|skype|huddle|call)\b/i;
+      const rank = s => (!s.screen && MEET.test(s.name) ? 0 : s.screen ? 1 : 2);
+      list.sort((a, b) => rank(a) - rank(b));
       return new Promise((resolve, reject) => {
         const ov = document.createElement('div');
         ov.className = 'deskPick';
         ov.innerHTML = `<div class="card"><h2>What should the video show?</h2>
-          <p class="muted small">All sound from this laptop is recorded either way, even with headphones on.</p>
+          <p class="muted small">All sound from this laptop is recorded either way, even with headphones on. If you pick a window, the recording stops by itself when that window closes.</p>
+          <p class="small tip" style="margin:6px 0 0">Meeting in a Chrome tab? Drag that tab out of Chrome so it becomes its own window, then pick that window here. Only that meeting is recorded, and closing it stops the recording.</p>
           <div class="deskGrid">${list.map(s => `<button class="deskSrc" data-id="${esc(s.id)}"><img src="${s.thumb}" alt=""><span>${s.screen ? '🖥 ' : ''}${esc(s.name)}</span></button>`).join('')}</div>
           <div class="row" style="margin-top:12px"><button class="btn" id="deskCancel">Cancel</button></div></div>`;
         document.body.appendChild(ov);
-        const done = (ok, id) => { ov.remove(); if (ok) DeskFS.lastSource = id; if (!ok) return reject(Object.assign(new Error('Cancelled'), { name: 'NotAllowedError' })); desk.chooseSource(id).then(resolve, reject); };
+        const done = (ok, id) => { ov.remove(); if (ok) DeskFS.lastSource = id; if (!ok) return reject(Object.assign(new Error('Cancelled'), { name: 'NotAllowedError' })); DeskFS.curSource = id; desk.chooseSource(id).then(resolve, reject); };
         ov.querySelectorAll('.deskSrc').forEach(b => b.onclick = () => done(true, b.dataset.id));
         ov.querySelector('#deskCancel').onclick = () => done(false);
-        ov.onkeydown = e => { if (e.key === 'Escape') done(false); };
+        ov.onclick = e => { if (e.target === ov) done(false); }; // click outside the box to cancel
+        const onKey = e => { if (e.key === 'Escape') { document.removeEventListener('keydown', onKey); if (ov.isConnected) done(false); } };
+        document.addEventListener('keydown', onKey);
       });
     }
   };
@@ -76,7 +83,7 @@ const DeskFS = window.desk ? (() => {
 
 /* warn during a recording when one side has gone quiet or stopped */
 function watchSound(rec) {
-  const quiet = { sys: 0, mic: 0 }, warned = {};
+  const quiet = { sys: 0, mic: 0 }, warned = {}; let silentFor = 0;
   const limit = { sys: 60, mic: 120 };
   const show = (k, dead) => {
     const who = k === 'sys' ? 'the others (computer sound)' : 'your microphone';
@@ -98,11 +105,16 @@ function watchSound(rec) {
       if (dead || quiet[k] >= limit[k]) { if (!warned[k]) { warned[k] = true; show(k, dead); } }
       else if (warned[k] && quiet[k] === 0) { warned[k] = false; hide(); }
     }
+    // nobody speaking (neither the meeting sound nor the microphone): ask whether the meeting is over
+    const n = silenceMinutes(), heard = (rec.sys ? quiet.sys === 0 : false) || (rec.mc ? quiet.mc === 0 : false);
+    if (heard) { silentFor = 0; closeSilencePrompt(); } else silentFor++;
+    if (n && silentFor >= n * 60) { silentFor = 0; silencePrompt(rec); }
   }, 1000);
 }
 
 if (window.desk) {
   desk.onGemProgress(d => { const tx = state.gemTx; if (tx) { tx.msg = d.msg; tx.frac = d.frac; updateTxUI(); } });
+  if (desk.onMedia) desk.onMedia(d => { const tx = state.gemTx; if (tx && d.msg) { tx.msg = d.msg; tx.frac = d.frac; updateTxUI(); } if (state.mediaUI) state.mediaUI(d); });
   desk.onHotkey(() => {
     if (state.rec) return stopRecording();
     if (state.view === 'check') { const g = $('#btnGo'); if (g && !g.disabled) g.click(); return; }

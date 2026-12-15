@@ -1,10 +1,11 @@
-const { app, net, nativeTheme, systemPreferences, BrowserWindow, ipcMain, dialog, desktopCapturer, session, Tray, Menu, globalShortcut, nativeImage, shell, Notification } = require('electron');
+const { app, net, nativeTheme, systemPreferences, BrowserWindow, ipcMain, dialog, desktopCapturer, session, Tray, Menu, globalShortcut, nativeImage, shell, Notification, powerSaveBlocker } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const fsp = fs.promises;
 
 const IS_MAC = process.platform === 'darwin';
-const HOTKEY = 'CommandOrControl+Alt+R', PAUSEKEY = 'CommandOrControl+Alt+P';
+const DEF_KEYS = { rec: 'CommandOrControl+Alt+R', pause: 'CommandOrControl+Alt+P' };
+let HOTKEY = DEF_KEYS.rec, PAUSEKEY = DEF_KEYS.pause;
 const keyLabel = k => IS_MAC ? k.replace('CommandOrControl+', '⌘').replace('Alt+', '⌥') : k.replace('CommandOrControl', 'Ctrl').replace(/\+/g, ' + ');
 if (IS_MAC) app.commandLine.appendSwitch('enable-features', 'MacLoopbackAudioForScreenShare,MacSckSystemAudioLoopbackOverride');
 const FEEDBACK_URL = ''; // Free edition: feedback opens an email
@@ -16,6 +17,7 @@ app.setPath('userData', path.join(app.getPath('appData'), 'Meeting Recorder'));
 const cfgFile = () => path.join(app.getPath('userData'), 'config.json');
 let cfg = {};
 try { cfg = JSON.parse(fs.readFileSync(cfgFile(), 'utf8')); } catch (e) { cfg = {}; }
+if (cfg.keys) { HOTKEY = cfg.keys.rec || HOTKEY; PAUSEKEY = cfg.keys.pause || PAUSEKEY; }
 const saveCfg = () => fsp.writeFile(cfgFile(), JSON.stringify(cfg, null, 2)).catch(() => {});
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
@@ -74,6 +76,9 @@ function child(dir, name) {
 async function statOrNull(p) { try { return await fsp.stat(p); } catch (e) { return null; } }
 const mimeOf = n => ({ '.mp4': 'video/mp4', '.webm': 'video/webm', '.m4a': 'audio/mp4', '.json': 'application/json', '.txt': 'text/plain', '.md': 'text/markdown' })[path.extname(n).toLowerCase()] || '';
 
+let awakeId = null;
+const MEDIA_EXT = ['mp4', 'm4v', 'mov', 'mkv', 'webm', 'avi', 'wmv', 'mpg', 'mpeg', 'm4a', 'mp3', 'wav', 'aac', 'ogg', 'oga', 'opus', 'flac', 'wma'];
+const picked = new Set(); // originals chosen in Import many (only these may be copied)
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const writes = new Map(); let writeSeq = 0;
 const api = {
@@ -159,7 +164,13 @@ const api = {
     return true;
   },
   async readErrors() { try { return (await fsp.readFile(path.join(app.getPath('userData'), 'errors.log'), 'utf8')).trim().split('\n').slice(-30).join('\n'); } catch (e) { return ''; } },
-  async recording(on) { recording = !!on; updateTray(); return true; },
+  async recording(on) {
+    recording = !!on; updateTray();
+    // keep the laptop awake while recording (a sleeping laptop stops the recording and its Hub status)
+    if (recording && awakeId === null) awakeId = powerSaveBlocker.start('prevent-app-suspension');
+    if (!recording && awakeId !== null) { try { powerSaveBlocker.stop(awakeId); } catch (e) {} awakeId = null; }
+    return true;
+  },
   async openExternal(url) { if (/^https:\/\//.test(url)) await shell.openExternal(url); return true; },
   async installUpdate() { if (recording) throw err('InvalidStateError', 'Stop the recording first'); quitting = true; setImmediate(() => require('electron-updater').autoUpdater.quitAndInstall(true, true)); return true; },
   async screenAccess() {
@@ -169,7 +180,53 @@ const api = {
   async openScreenSettings() { if (IS_MAC) await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'); return true; },
   async checkUpdates() { if (!au) return { state: 'unsupported', portable: !!process.env.PORTABLE_EXECUTABLE_DIR }; if (updState.state === 'downloading' || updState.state === 'ready') return updState; au.checkForUpdates().catch(e => sendUpd({ state: 'error', msg: String(e.message || e).slice(0, 200) })); return { state: 'checking' }; },
   async updStatus() { return au ? updState : { state: 'unsupported', portable: !!process.env.PORTABLE_EXECUTABLE_DIR }; },
-  async info() { return { hotkey: keyLabel(HOTKEY), version: app.getVersion() }; },
+  async info() { return { hotkey: keyLabel(HOTKEY), pausekey: keyLabel(PAUSEKEY), keys: { rec: HOTKEY, pause: PAUSEKEY }, version: app.getVersion() }; },
+  // Change the start/stop and pause shortcuts (Settings). Empty = back to the default.
+  async setKeys(k) {
+    const want = { rec: (k && k.rec) || DEF_KEYS.rec, pause: (k && k.pause) || DEF_KEYS.pause };
+    if (want.rec === want.pause) throw err('Error', 'The two shortcuts must be different.');
+    globalShortcut.unregister(HOTKEY); globalShortcut.unregister(PAUSEKEY);
+    const okRec = globalShortcut.register(want.rec, hotkey), okPause = globalShortcut.register(want.pause, pauseKey);
+    if (!okRec || !okPause) {
+      if (okRec) globalShortcut.unregister(want.rec); if (okPause) globalShortcut.unregister(want.pause);
+      globalShortcut.register(HOTKEY, hotkey); globalShortcut.register(PAUSEKEY, pauseKey);
+      throw err('Error', (okRec ? keyLabel(want.pause) : keyLabel(want.rec)) + ' is already used by another app. Try another combination.');
+    }
+    HOTKEY = want.rec; PAUSEKEY = want.pause; cfg.keys = want; await saveCfg(); updateTray();
+    return { hotkey: keyLabel(HOTKEY), pausekey: keyLabel(PAUSEKEY), keys: want };
+  },
+  // Is the window being recorded still open? (the recording stops when it closes)
+  async sourceAlive(id) {
+    if (!String(id || '').startsWith('window:')) return true;
+    try { const list = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 0, height: 0 } }); return list.some(s => s.id === id); }
+    catch (e) { return true; }
+  },
+  async showWindow() { showWin(); return true; },
+  // Import many: pick files or a folder of recordings; the originals are only read, never changed or deleted.
+  async pickMedia(kind) {
+    const r = await dialog.showOpenDialog(win, kind === 'folder'
+      ? { title: 'Choose a folder of recordings', properties: ['openDirectory'] }
+      : { title: 'Choose recordings to import', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Video and audio', extensions: MEDIA_EXT }] });
+    if (r.canceled || !r.filePaths.length) return [];
+    const out = [];
+    const walk = async (p, depth) => {
+      let st; try { st = await fsp.stat(p); } catch (e) { return; }
+      if (st.isDirectory()) {
+        if (depth > 4 || out.length >= 2000) return;
+        let names = []; try { names = await fsp.readdir(p); } catch (e) { return; }
+        for (const n of names.sort()) if (!n.startsWith('.')) await walk(path.join(p, n), depth + 1);
+      } else if (MEDIA_EXT.includes(path.extname(p).slice(1).toLowerCase())) { picked.add(path.resolve(p)); out.push({ path: p, name: path.basename(p), size: st.size, mtime: st.mtimeMs }); }
+    };
+    for (const p of r.filePaths) await walk(p, 0);
+    return out;
+  },
+  // Copy one picked original into a meeting folder (streamed, so big videos don't fill the memory)
+  async importCopy(src, destDir, name) {
+    const from = path.resolve(src); if (!picked.has(from)) throw err('SecurityError', 'Choose the file again with Import many');
+    const to = inRoot(path.join(destDir, name));
+    await fsp.copyFile(from, to);
+    return (await fsp.stat(to)).size;
+  },
   async saveCopy(src, name) {
     const f = inRoot(src);
     const r = await dialog.showSaveDialog(win, { title: 'Save a copy', defaultPath: path.join(app.getPath('downloads'), name), filters: [{ name: 'File', extensions: [path.extname(f).slice(1) || 'm4a'] }] });
@@ -268,6 +325,7 @@ function updateTray() {
   ]));
 }
 function hotkey() { showWin(); if (win) win.webContents.send('desk:hotkey'); }
+function pauseKey() { if (win) win.webContents.send('desk:pause'); }
 
 /* ---------- window ---------- */
 function createWindow() {
@@ -304,7 +362,7 @@ app.whenReady().then(() => {
   if (!globalShortcut.register(HOTKEY, hotkey)) console.warn('Hotkey unavailable: ' + HOTKEY);
   setupUpdates();
   if (pro) pro.licence.init().then(() => pro.claudeSync()).catch(e => console.error(e));
-  globalShortcut.register(PAUSEKEY, () => { if (win) win.webContents.send('desk:pause'); });
+  if (!globalShortcut.register(PAUSEKEY, pauseKey)) console.warn('Hotkey unavailable: ' + PAUSEKEY);
 });
 app.on('before-quit', e => {
   if (recording) { e.preventDefault(); showWin(); dialog.showMessageBox(win, { type: 'warning', message: 'A recording is in progress.', detail: 'Stop and save it first, then quit.' }); return; }

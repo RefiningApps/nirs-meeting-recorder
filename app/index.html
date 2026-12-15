@@ -422,6 +422,19 @@ details.more{margin-top:10px}details.more summary{cursor:pointer;color:var(--acc
 #settings .sethead{position:sticky;top:0;z-index:2;background:var(--panel);padding:20px 0 6px;margin:0}
 #settings .updrow{gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 6px}
 #settings .setfoot{flex-wrap:nowrap;gap:6px;position:sticky;bottom:0;z-index:2;background:var(--panel);padding:12px 0 18px;margin-top:22px;border-top:1px solid var(--line)}
+/* the Pro/trial bar sits above the app and the app fills the rest of the window, so the page itself never scrolls */
+@media (min-width:761px){
+  body{display:flex;flex-direction:column;height:100vh;overflow:hidden}
+  body > .app{flex:1 1 auto;min-height:0;height:auto;grid-template-rows:minmax(0,1fr)}
+  body > .app > main, body > .app > aside{min-height:0}
+}
+#proBar{flex:none;margin:0;border-radius:0;border-left:0;border-right:0;border-top:0}
+body.recbar-on #proBar{display:none}
+/* sticky meeting header: easy to read while scrolling a long transcript */
+.tabs.stuck{box-shadow:0 6px 12px -10px rgba(0,0,0,.35)}
+.tabs .tt{font-size:16px;color:var(--ink)}
+.tabs .tab{font-size:14.5px}
+.tabs.stuck .tt{max-width:50%}
 </style>
 </head>
 <body>
@@ -435,6 +448,7 @@ details.more{margin-top:10px}details.more summary{cursor:pointer;color:var(--acc
     <div id="txBanner"></div>
     <div id="migrateBar"></div>
     <input class="search" id="search" placeholder="Search meetings and transcripts">
+    <button class="asklink" id="btnImportMany" hidden title="Import many recordings at once, from a folder or a selection of files">⇪ Import many files or a folder</button>
     <button class="asklink" id="btnAskAll" hidden title="Ask one question about many meetings">✦ Ask across meetings</button>
     <div id="folders"></div>
     <div id="chips"></div>
@@ -484,6 +498,7 @@ details.more{margin-top:10px}details.more summary{cursor:pointer;color:var(--acc
     <select id="vidKeep"><option value="0">Keep videos forever</option><option value="7">Delete videos after 7 days</option><option value="30">Delete videos after 30 days</option><option value="90">Delete videos after 90 days</option></select>
     <p class="small muted" id="vidInfo">Audio, transcript and notes are always kept. Meetings marked Kept keep their video. Deleted videos go to the Recycle Bin (or Google Drive's Trash).</p>
   </div>
+  <div id="recSetBox" hidden></div>
   <label for="defModel">On-this-laptop transcript quality</label>
   <select id="defModel"></select>
   <div class="row setfoot">
@@ -563,20 +578,27 @@ const DeskFS = window.desk ? (() => {
     async chooseSource(needPicture) {
       if (!(await macScreenOk())) throw Object.assign(new Error('Cancelled'), { name: 'NotAllowedError' });
       const list = await desk.sources();
-      if (DeskFS.reuse) { DeskFS.reuse = false; const prev = list.find(x => x.id === DeskFS.lastSource); if (prev) return desk.chooseSource(prev.id); }
-      if (!needPicture) { const s = list.find(x => x.screen) || list[0]; if (!s) throw Object.assign(new Error('No screen found'), { name: 'NotFoundError' }); return desk.chooseSource(s.id); }
+      if (DeskFS.reuse) { DeskFS.reuse = false; const prev = list.find(x => x.id === DeskFS.lastSource); if (prev) { DeskFS.curSource = prev.id; return desk.chooseSource(prev.id); } }
+      if (!needPicture) { const s = list.find(x => x.screen) || list[0]; if (!s) throw Object.assign(new Error('No screen found'), { name: 'NotFoundError' }); DeskFS.curSource = s.id; return desk.chooseSource(s.id); }
+      // meeting windows first, then screens, then everything else
+      const MEET = /\b(meet|zoom|teams|webex|whatsapp|skype|huddle|call)\b/i;
+      const rank = s => (!s.screen && MEET.test(s.name) ? 0 : s.screen ? 1 : 2);
+      list.sort((a, b) => rank(a) - rank(b));
       return new Promise((resolve, reject) => {
         const ov = document.createElement('div');
         ov.className = 'deskPick';
         ov.innerHTML = `<div class="card"><h2>What should the video show?</h2>
-          <p class="muted small">All sound from this laptop is recorded either way, even with headphones on.</p>
+          <p class="muted small">All sound from this laptop is recorded either way, even with headphones on. If you pick a window, the recording stops by itself when that window closes.</p>
+          <p class="small tip" style="margin:6px 0 0">Meeting in a Chrome tab? Drag that tab out of Chrome so it becomes its own window, then pick that window here. Only that meeting is recorded, and closing it stops the recording.</p>
           <div class="deskGrid">${list.map(s => `<button class="deskSrc" data-id="${esc(s.id)}"><img src="${s.thumb}" alt=""><span>${s.screen ? '🖥 ' : ''}${esc(s.name)}</span></button>`).join('')}</div>
           <div class="row" style="margin-top:12px"><button class="btn" id="deskCancel">Cancel</button></div></div>`;
         document.body.appendChild(ov);
-        const done = (ok, id) => { ov.remove(); if (ok) DeskFS.lastSource = id; if (!ok) return reject(Object.assign(new Error('Cancelled'), { name: 'NotAllowedError' })); desk.chooseSource(id).then(resolve, reject); };
+        const done = (ok, id) => { ov.remove(); if (ok) DeskFS.lastSource = id; if (!ok) return reject(Object.assign(new Error('Cancelled'), { name: 'NotAllowedError' })); DeskFS.curSource = id; desk.chooseSource(id).then(resolve, reject); };
         ov.querySelectorAll('.deskSrc').forEach(b => b.onclick = () => done(true, b.dataset.id));
         ov.querySelector('#deskCancel').onclick = () => done(false);
-        ov.onkeydown = e => { if (e.key === 'Escape') done(false); };
+        ov.onclick = e => { if (e.target === ov) done(false); }; // click outside the box to cancel
+        const onKey = e => { if (e.key === 'Escape') { document.removeEventListener('keydown', onKey); if (ov.isConnected) done(false); } };
+        document.addEventListener('keydown', onKey);
       });
     }
   };
@@ -584,7 +606,7 @@ const DeskFS = window.desk ? (() => {
 
 /* warn during a recording when one side has gone quiet or stopped */
 function watchSound(rec) {
-  const quiet = { sys: 0, mic: 0 }, warned = {};
+  const quiet = { sys: 0, mic: 0 }, warned = {}; let silentFor = 0;
   const limit = { sys: 60, mic: 120 };
   const show = (k, dead) => {
     const who = k === 'sys' ? 'the others (computer sound)' : 'your microphone';
@@ -606,11 +628,16 @@ function watchSound(rec) {
       if (dead || quiet[k] >= limit[k]) { if (!warned[k]) { warned[k] = true; show(k, dead); } }
       else if (warned[k] && quiet[k] === 0) { warned[k] = false; hide(); }
     }
+    // nobody speaking (neither the meeting sound nor the microphone): ask whether the meeting is over
+    const n = silenceMinutes(), heard = (rec.sys ? quiet.sys === 0 : false) || (rec.mc ? quiet.mc === 0 : false);
+    if (heard) { silentFor = 0; closeSilencePrompt(); } else silentFor++;
+    if (n && silentFor >= n * 60) { silentFor = 0; silencePrompt(rec); }
   }, 1000);
 }
 
 if (window.desk) {
   desk.onGemProgress(d => { const tx = state.gemTx; if (tx) { tx.msg = d.msg; tx.frac = d.frac; updateTxUI(); } });
+  if (desk.onMedia) desk.onMedia(d => { const tx = state.gemTx; if (tx && d.msg) { tx.msg = d.msg; tx.frac = d.frac; updateTxUI(); } if (state.mediaUI) state.mediaUI(d); });
   desk.onHotkey(() => {
     if (state.rec) return stopRecording();
     if (state.view === 'check') { const g = $('#btnGo'); if (g && !g.disabled) g.click(); return; }
@@ -806,7 +833,10 @@ const ITEM = { type: 'OBJECT', properties: { text: { type: 'STRING' }, at: { typ
 const atSecs = a => { const p = String(a || '').trim().split(':').map(Number); return p.length > 1 && !p.some(isNaN) ? p.reduce((x, v) => x * 60 + v, 0) : NaN; };
 const atLink = a => { const s = atSecs(a); return isFinite(s) ? ` <a class="ts" data-seek="${s}" title="Play from here">${fmt(s * 1000)}</a>` : ''; };
 function notesMaterial(m) { return exportMarkdown(m, true); }
-function hasGemKey() { return !!(DeskFS && PRO.active && LS.get('mr_gem_key', '')); }
+// Hub meetings always use the company Gemini (through Hub), whatever this laptop's own setting is.
+function hubM(m) { m = m || (typeof current === 'function' ? current() : null); return !!(m && m.meta && m.meta.hub && HubC.on()); }
+function hasGemKey(m) { return !!(DeskFS && (hubM(m) || (PRO.active && LS.get('mr_gem_key', '')))); }
+function gemKeyFor(m) { return hubM(m) ? HubC.token() : LS.get('mr_gem_key', ''); }
 
 function parseNotes(text) {
   let t = String(text).trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
@@ -877,7 +907,7 @@ function bindAsk(m, body) {
     const q = $('#askQ').value.trim(); if (!q) return; const out = $('#askA');
     out.innerHTML = '<span class="muted small">Thinking…</span>'; go.disabled = true;
     try {
-      const a = await desk.geminiText({ key: LS.get('mr_gem_key', ''), model: LS.get('mr_gem_model', '') || undefined, maxTokens: 4096,
+      const a = await desk.geminiText({ key: gemKeyFor(m), model: LS.get('mr_gem_model', '') || undefined, maxTokens: 4096,
         prompt: `Answer the question using only this meeting transcript and notes. Be brief and specific. After each fact, give the time it was said as [H:MM:SS]. If it was not discussed, say so plainly. Answer in simple English.\n\nQuestion: ${q}\n\n--- MATERIAL ---\n${notesMaterial(m)}` });
       out.innerHTML = esc(a.trim()).replace(/\[(\d{1,2}:\d{2}(?::\d{2})?)\]/g, (x, t) => atLink(t) || x).replace(/\n/g, '<br>');
       out.querySelectorAll('[data-seek]').forEach(el => el.onclick = () => seek(+el.dataset.seek));
@@ -924,6 +954,7 @@ async function cleanVideos(ask) {
 
 /* ---------- send feedback ---------- */
 if (window.desk) document.addEventListener('DOMContentLoaded', () => {
+  const im = $('#btnImportMany'); if (im && DeskFS) { im.hidden = false; im.onclick = () => { document.body.classList.remove('side-open'); importMany(); }; }
   const aa = $('#btnAskAll'); if (aa) { aa.hidden = false; aa.onclick = () => { document.body.classList.remove('side-open'); renderAskAll(state.folder || '*'); }; }
   const ta = $('#tourAgain'); if (ta) { ta.hidden = false; ta.onclick = () => { $('#settings').close(); startTour(true); }; }
   const dlg = $('#feedback'), b = $('#btnFeedback'); if (!dlg || !b) return;
@@ -1177,7 +1208,7 @@ function renderAskAll(folderKey) {
 
 /* ---------- first-run tour ---------- */
 const TOUR = [
-  ['#btnNew', 'Start a recording', 'Records your screen or a window, the meeting sound and your microphone. You can also press Ctrl + Alt + R from anywhere.'],
+  ['#btnNew', 'Start a recording', 'Records your screen or a window, the meeting sound and your microphone. You can also press Ctrl + Alt + R (or the shortcut you set in Settings) from anywhere.'],
   ['label.btn:has(#importFile)', 'Bring in a recording', 'Already have a recording from Zoom or your phone? Import it to get a transcript and notes.', '.side-actions'],
   ['#btnAskAll', 'Ask across meetings', 'Ask one question about many meetings at once, for example everything a client said about pricing.'],
   ['.search', 'Search everything', 'Finds words in every meeting\'s title, transcript and notes.'],
@@ -1314,7 +1345,7 @@ function carryFixes(n, old) {
 }
 const fixCount = n => n && n.v === 2 ? (n.facts || []).filter(f => f.fixed).length + (n.promises || []).filter(p => p.fixed).length : 0;
 async function gemCall(m, prompt) {
-  return parseNotes(await desk.geminiText({ job: 'notes:' + m.meta.id, key: LS.get('mr_gem_key', ''), model: LS.get('mr_gem_model', '') || undefined, prompt, schema: NOTES2_SCHEMA, maxTokens: 65536 }));
+  return parseNotes(await desk.geminiText({ job: 'notes:' + m.meta.id, key: gemKeyFor(m), model: LS.get('mr_gem_model', '') || undefined, prompt, schema: NOTES2_SCHEMA, maxTokens: 65536 }));
 }
 async function geminiNotes(m, type, retryOnly) {
   const M = m.meta; const kind = kindOf(type || M.notesKind || M.kind || 'auto');
@@ -1510,17 +1541,169 @@ function sendToAI(m) {
   d.showModal();
 }
 
+/* ---------- Recording settings: video quality, "is the meeting over?" reminder, keyboard shortcuts ---------- */
+const QUALITY = {
+  small: { label: 'Small: 720p, 10 frames a second', w: 1280, h: 720, fps: 10, vbps: 600000 },
+  std: { label: 'Standard: up to 1080p, 15 frames a second', w: 1920, h: 1080, fps: 15, vbps: 1200000 },
+  hd: { label: 'HD: 1080p, 30 frames a second, sharper', w: 1920, h: 1080, fps: 30, vbps: 2500000, pro: true },
+  best: { label: 'Full HD, best: 1080p, 30 frames a second, highest quality', w: 1920, h: 1080, fps: 30, vbps: 5000000, pro: true, heavy: true },
+};
+// size of one hour of recording: video file + audio copy + the two voice files
+function qualityPerHour(q) { return ((q.vbps + 96000 + 48000 + 32000) / 8) * 3600; }
+function sizeText(bytes) { return bytes >= 1e9 ? 'about ' + (bytes / 1e9).toFixed(1) + ' GB' : 'about ' + Math.round(bytes / 5e7) * 50 + ' MB'; }
+function videoQuality() {
+  let k = LS.get('mr_quality', 'std'); if (!QUALITY[k] || (QUALITY[k].pro && !PRO.active)) k = 'std';
+  return Object.assign({ key: k }, QUALITY[k]);
+}
+function silenceMinutes() { return +LS.get('mr_silence', '3') || 0; }
+const KEYS = { hotkey: 'Ctrl + Alt + R', pausekey: 'Ctrl + Alt + P', keys: null };
+async function loadKeys() { if (window.desk && desk.info) try { Object.assign(KEYS, await desk.info()); } catch (e) {} }
+
+function recSettingsDraw() {
+  const box = $('#recSetBox'); if (!box) return;
+  const cur = LS.get('mr_quality', 'std');
+  box.innerHTML = `<label for="vidQ">Video quality</label>
+    <select id="vidQ" style="width:100%">${Object.entries(QUALITY).map(([k, q]) => `<option value="${k}" ${k === cur ? 'selected' : ''} ${q.pro && !PRO.active ? 'disabled' : ''}>${esc(q.label)} · ${sizeText(qualityPerHour(q))} an hour${q.pro && !PRO.active ? ' · Pro' : ''}</option>`).join('')}</select>
+    <p class="small muted" id="vidQNote" style="margin:4px 0 0"></p>
+    <label for="silMin">If nobody speaks for a while during a recording</label>
+    <select id="silMin" style="width:100%">${[['0', 'Do nothing'], ['2', 'After 2 minutes, ask whether the meeting is over'], ['3', 'After 3 minutes, ask whether the meeting is over'], ['5', 'After 5 minutes, ask whether the meeting is over'], ['10', 'After 10 minutes, ask whether the meeting is over']].map(([v, l]) => `<option value="${v}" ${String(silenceMinutes()) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <label>Keyboard shortcuts <span class="small muted" style="font-weight:400">(work even when the app is in the background)</span></label>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><span class="small" style="min-width:140px">Start / stop recording</span><input id="keyRec" readonly style="width:170px" title="Click, then press the keys you want"><span class="small" style="min-width:60px;margin-left:8px">Pause</span><input id="keyPause" readonly style="width:170px" title="Click, then press the keys you want"><button class="btn small ghost" id="keyReset">Reset</button></div>
+    <p class="small muted" id="keyMsg" style="margin:4px 0 0">Click a box, then press the keys together (for example Ctrl + Shift + S).</p>`;
+  const note = () => { const q = QUALITY[$('#vidQ').value]; $('#vidQNote').textContent = q.heavy ? 'Uses the most space and needs a fast laptop: on older laptops the video can stutter. Transcripts cost the same at any quality (only the sound is used).' : 'Transcripts and notes cost the same at any quality (only the sound is used).'; };
+  $('#vidQ').onchange = note; note();
+  const pending = { rec: (KEYS.keys || {}).rec, pause: (KEYS.keys || {}).pause };
+  const show = () => { $('#keyRec').value = KEYS.hotkey; $('#keyPause').value = KEYS.pausekey; };
+  show();
+  const capture = (el, which) => {
+    el.onfocus = () => { el.value = 'Press the keys…'; };
+    el.onblur = show;
+    el.onkeydown = async e => {
+      e.preventDefault();
+      if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
+      if (e.key === 'Escape') { el.blur(); return; }
+      const mods = []; if (e.ctrlKey || e.metaKey) mods.push('CommandOrControl'); if (e.altKey) mods.push('Alt'); if (e.shiftKey) mods.push('Shift');
+      if (!mods.length || (mods.length === 1 && mods[0] === 'Shift')) { $('#keyMsg').textContent = 'Use Ctrl (or ⌘ on a Mac) or Alt with a key, so it does not clash with typing.'; return; }
+      let key = e.code.startsWith('Key') ? e.code.slice(3) : e.code.startsWith('Digit') ? e.code.slice(5) : /^F\d+$/.test(e.key) ? e.key : null;
+      if (!key) { $('#keyMsg').textContent = 'Use a letter, a number or F1–F12 with Ctrl or Alt.'; return; }
+      pending[which] = mods.concat(key).join('+');
+      try { Object.assign(KEYS, await desk.setKeys(pending)); $('#keyMsg').textContent = 'Saved: ' + KEYS.hotkey + ' starts and stops, ' + KEYS.pausekey + ' pauses.'; }
+      catch (er) { pending[which] = (KEYS.keys || {})[which]; $('#keyMsg').textContent = er.message; }
+      el.blur();
+    };
+  };
+  capture($('#keyRec'), 'rec'); capture($('#keyPause'), 'pause');
+  $('#keyReset').onclick = async () => { try { Object.assign(KEYS, await desk.setKeys({})); show(); $('#keyMsg').textContent = 'Back to ' + KEYS.hotkey + ' and ' + KEYS.pausekey + '.'; } catch (e) { $('#keyMsg').textContent = e.message; } };
+}
+function recSettingsSave() {
+  if (!$('#vidQ')) return;
+  LS.set('mr_quality', $('#vidQ').value); LS.set('mr_silence', $('#silMin').value);
+}
+
+/* "Is the meeting over?" when nobody has spoken for a while. Keep recording = ask again after the same time. */
+function silencePrompt(rec) {
+  if ($('#silenceBox')) return;
+  const n = silenceMinutes();
+  const d = document.createElement('div'); d.id = 'silenceBox'; d.className = 'deskPick';
+  d.innerHTML = `<div class="card" style="max-width:460px"><h2 style="margin-top:0">Is the meeting over?</h2>
+    <p class="small">Nobody has spoken for ${n} minute${n > 1 ? 's' : ''}, and “${esc(rec.opts.title)}” is still recording.</p>
+    <div class="row" style="gap:8px"><button class="btn rec" data-s>Stop and save</button><button class="btn" data-k>Keep recording</button></div></div>`;
+  document.body.appendChild(d);
+  d.querySelector('[data-s]').onclick = () => { d.remove(); if (state.rec === rec) stopRecording(false, 'You stopped it after the silence reminder.'); };
+  d.querySelector('[data-k]').onclick = () => d.remove();
+  try { new Notification('NiRS Meeting Recorder', { body: `Is the meeting over? Nobody has spoken for ${n} minute${n > 1 ? 's' : ''}. Open the app to stop or keep recording.` }); } catch (e) {}
+  if (window.desk && desk.showWindow) desk.showWindow().catch(() => {});
+}
+function closeSilencePrompt() { const b = $('#silenceBox'); if (b) b.remove(); }
+
+/* ---------- Import many: a whole folder or many files at once, copied into the library and transcribed one after another.
+   The originals are only read: they are never changed, moved or deleted. ---------- */
+const VIDEO_EXT = ['mp4', 'm4v', 'mov', 'mkv', 'webm', 'avi', 'wmv', 'mpg', 'mpeg'];
+function probeMedia(p) { // duration and whether there is a picture, read from the original file
+  return new Promise(res => {
+    const v = document.createElement('video'); v.preload = 'metadata'; v.muted = true;
+    const done = r => { v.removeAttribute('src'); v.load(); res(r); };
+    const t = setTimeout(() => done({ ms: 0, video: null }), 15000);
+    v.onloadedmetadata = () => { clearTimeout(t); done({ ms: isFinite(v.duration) ? v.duration * 1000 : 0, video: !!v.videoWidth }); };
+    v.onerror = () => { clearTimeout(t); done({ ms: 0, video: null }); };
+    v.src = DeskFS.url({ path: p });
+  });
+}
+async function importMany() {
+  if (state.rec) { toast('Stop the current recording first'); return; }
+  if (!Drive.root) { toast('Connect your recordings folder first'); return; }
+  let d = $('#impDlg'); if (d) d.remove();
+  d = document.createElement('div'); d.id = 'impDlg'; d.className = 'deskPick';
+  d.innerHTML = `<div class="card" style="max-width:560px"><h2 style="margin-top:0">Import many recordings</h2>
+    <p class="small">Choose a folder (its sub-folders are included) or select many files. They are <b>copied</b> into your library; your originals stay exactly where they are.</p>
+    <div class="row" style="gap:8px"><button class="btn primary" data-k="folder">Choose a folder…</button><button class="btn" data-k="files">Choose files…</button><span style="flex:1"></span><button class="btn ghost" data-x>Cancel</button></div></div>`;
+  document.body.appendChild(d);
+  d.onclick = e => { if (e.target === d) d.remove(); };
+  d.querySelector('[data-x]').onclick = () => d.remove();
+  d.querySelectorAll('[data-k]').forEach(b => b.onclick = async () => {
+    let list = [];
+    try { list = await desk.pickMedia(b.dataset.k); } catch (e) { toast(e.message, true); return; }
+    if (!list.length) return;
+    const have = new Set(state.meetings.filter(m => m.meta.importedFrom).map(m => m.meta.importedFrom.path + '|' + m.meta.importedFrom.size));
+    const fresh = list.filter(f => !have.has(f.path + '|' + f.size)), skipped = list.length - fresh.length;
+    const total = fresh.reduce((a, f) => a + f.size, 0);
+    const card = d.querySelector('.card');
+    if (!fresh.length) { card.innerHTML = `<h2 style="margin-top:0">Nothing new to import</h2><p class="small">All ${list.length} file${list.length > 1 ? 's are' : ' is'} already in your library.</p><button class="btn" data-x>Close</button>`; card.querySelector('[data-x]').onclick = () => d.remove(); return; }
+    card.innerHTML = `<h2 style="margin-top:0">Import ${fresh.length} recording${fresh.length > 1 ? 's' : ''} (${mb(total)})</h2>
+      ${skipped ? `<p class="small muted">${skipped} already in your library, so skipped.</p>` : ''}
+      <div class="small" style="max-height:160px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-bottom:10px">${fresh.map(f => `<div>${esc(f.name)} <span class="muted">· ${mb(f.size)}</span></div>`).join('')}</div>
+      <p class="small">Saved in: <b>📁 ${esc(folderLabel(state.folder ? state.folder.split('/') : []))}</b> <span class="muted">(pick a folder in the sidebar first to save them elsewhere)</span></p>
+      <label class="small muted">Meeting format</label><select id="impKind" style="width:100%">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}" ${k === 'training' ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
+      <label class="optline"><input type="checkbox" id="impTx" checked> Transcribe each one after importing (one after another)</label>
+      <p class="small muted">Copying needs about ${mb(total)} of free space in the library folder.</p>
+      <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary" id="impGo">Import</button><button class="btn ghost" data-x>Cancel</button></div>`;
+    card.querySelector('[data-x]').onclick = () => d.remove();
+    $('#impGo').onclick = () => { const kind = $('#impKind').value, tx = $('#impTx').checked; d.remove(); runImportMany(fresh, kind, tx); };
+  });
+}
+async function runImportMany(files, kind, tx) {
+  const folderPath = state.folder ? state.folder.split('/') : [];
+  const job = { stop: false }; state.importJob = job;
+  const bar = document.createElement('div'); bar.className = 'txbanner'; bar.id = 'impBar';
+  const tb = $('#txBanner'); if (tb) tb.after(bar); else document.body.prepend(bar);
+  let ok = 0, failed = [];
+  for (let i = 0; i < files.length && !job.stop; i++) {
+    const f = files[i];
+    bar.innerHTML = `<span class="spin"></span><span style="flex:1;min-width:0"><b>Importing ${i + 1} of ${files.length}</b> · ${esc(f.name)}</span><button class="btn small ghost" id="impStop">Stop</button>`;
+    $('#impStop').onclick = () => { job.stop = true; bar.querySelector('b').textContent = 'Stopping after this file…'; };
+    try {
+      const ext = f.name.split('.').pop().toLowerCase();
+      const pr = await probeMedia(f.path);
+      const isVideo = pr.video === null ? VIDEO_EXT.includes(ext) : pr.video;
+      const m = await createMeeting({ title: f.name.replace(/\.[^.]+$/, ''), createdAt: Math.round(f.mtime) || Date.now(), durationMs: pr.ms, folderPath, kind, source: 'imported',
+        copyFrom: { path: f.path, size: f.size, mtime: f.mtime, isVideo, ext } });
+      ok++; renderSide();
+      if (tx) startTranscribe(m);
+    } catch (e) { failed.push(f.name + ': ' + folderError(e)); logErr('import-many', f.name + ': ' + e.message); }
+  }
+  bar.remove(); state.importJob = null; renderSide();
+  const where = [...new Set(files.map(f => f.path.replace(/[\\/][^\\/]*$/, '')))];
+  const box = document.createElement('div'); box.className = 'deskPick'; box.id = 'impDone';
+  box.innerHTML = `<div class="card" style="max-width:520px"><h2 style="margin-top:0">${ok} recording${ok === 1 ? '' : 's'} imported</h2>
+    ${tx && ok ? '<p class="small">They are being transcribed one after another. You can keep working; the queue shows at the top of the sidebar.</p>' : ''}
+    ${failed.length ? `<p class="small" style="color:var(--rec)">${failed.length} could not be imported:<br>${failed.map(esc).join('<br>')}</p>` : ''}
+    <p class="small">Your originals were not changed. They are still in ${where.length === 1 ? '<b>' + esc(where[0]) + '</b>' : 'their folders'}. If you no longer need them there, you can delete them yourself.</p>
+    <button class="btn primary" data-x>OK</button></div>`;
+  document.body.appendChild(box);
+  box.querySelector('[data-x]').onclick = () => box.remove();
+}
+
 /* ---------- Free edition (open source): Pro parts are not included ---------- */
 const PRO = { edition: 'free', active: false };
 const PRO_URL = 'https://github.com/RefiningApps/meeting-recorder-releases/releases/latest';
 async function proInit() {}
 function proUpsell(what) {
-  return `<p class="small muted" style="margin:0 0 8px">${esc(what)}: available in <a href="${PRO_URL}" target="_blank" rel="noopener">NiRS Meeting Recorder Pro</a> (14-day free trial).</p>`;
+  return `<p class="small muted" style="margin:0 0 8px">${esc(what)}: available in <a href="${PRO_URL}" target="_blank" rel="noopener">NiRS Meeting Recorder Pro</a> (15-day free trial).</p>`;
 }
 function proSettingsDraw() {
   const box = $('#licBox'); if (!box) return;
   box.innerHTML = `<p class="small">You're using the <b>Free edition</b> (open source, GPL-3.0). Recording, laptop transcripts, notes with any AI and Send to AI are free, with no limits.</p>
-    <p class="small muted">Pro adds Gemini transcripts and automatic notes, Ask about your meetings, and Connect to Claude. <a href="${PRO_URL}" target="_blank" rel="noopener">Get Pro (14-day free trial)</a></p>`;
+    <p class="small muted">Pro adds Gemini transcripts and automatic notes, Ask about your meetings, and Connect to Claude. <a href="${PRO_URL}" target="_blank" rel="noopener">Get Pro (15-day free trial)</a></p>`;
   ['#gemOnly', '#gemOnly2'].forEach(s => { const el = $(s); if (el) el.hidden = true; });
 }
 const HubC = { on: () => false };
@@ -1530,7 +1713,11 @@ async function hubStart() {}
 function hubStop() {}
 async function hubAfterSave() {}
 async function hubSendNotes() {}
+async function hubRecovered() {}
+async function hubCatchUp() {}
 function gemWebCard() { return ''; }
+function cutButton() { return ''; }
+function bindCut() {}
 function bindGemWeb() {}
 
 /* ================= Meeting Recorder v3 — recordings live in a Google Drive folder ================= */
@@ -1637,7 +1824,7 @@ async function saveMeta(m){
   try{ await writeFile(m.dir, 'notes.md', exportMarkdown(m, false, true)); }catch(e){}
   if(m.meta.transcript && m.meta.transcript.length){ try{ await writeFile(m.dir, 'transcript.txt', transcriptFile(m)); }catch(e){} }
 }
-async function createMeeting({title, createdAt, durationMs, folderPath, video, audio, micTrack, sysTrack, notes, live, transcript, summary, transcriptModel, transcriptTask, source, onStep, kind}){
+async function createMeeting({title, createdAt, durationMs, folderPath, video, audio, micTrack, sysTrack, notes, live, transcript, summary, transcriptModel, transcriptTask, source, onStep, kind, copyFrom, kf}){
   const parent = await dirAt(folderPath||[], true);
   const base = safeName(stamp(createdAt)+' '+title); let name=base, i=2;
   while(await exists(parent, name)) name = base+' ('+(i++)+')';
@@ -1646,14 +1833,18 @@ async function createMeeting({title, createdAt, durationMs, folderPath, video, a
   const isVid = video && /^video\//.test(video.type||'');
   if(video){ files.video='video.'+extFor(video); onStep && onStep('Saving the video ('+mb(video.size)+')…'); await writeFile(dir, files.video, video); sizes.video=video.size; }
   if(audio){ files.audio='audio.'+extFor(audio); onStep && onStep('Saving the audio…'); await writeFile(dir, files.audio, audio); sizes.audio=audio.size; }
+  // Import many: the original is copied by the app (streamed); the original itself is never changed
+  if(copyFrom){ const k=copyFrom.isVideo?'video':'audio'; files[k]=k+'.'+copyFrom.ext; sizes[k]=await desk.importCopy(copyFrom.path, dir.path, files[k]); }
   // separate tracks: your microphone and the computer sound, used to tell "You" from the others
   if(micTrack && micTrack.size && sysTrack && sysTrack.size){
     files.mic='voice-mine.'+extFor(micTrack); await writeFile(dir, files.mic, micTrack); sizes.mic=micTrack.size;
     files.sys='voice-others.'+extFor(sysTrack); await writeFile(dir, files.sys, sysTrack); sizes.sys=sysTrack.size;
   }
   const meta = { v:3, id:'m'+createdAt.toString(36)+Math.random().toString(36).slice(2,6), title, createdAt, durationMs:durationMs||0,
-    hasVideo: !!isVid, files, sizes, notes:notes||[], live:live||[], transcript:transcript||[], transcriptModel:transcriptModel||'', transcriptTask:transcriptTask||'',
+    hasVideo: !!isVid || !!(copyFrom && copyFrom.isVideo), files, sizes, notes:notes||[], live:live||[], transcript:transcript||[], transcriptModel:transcriptModel||'', transcriptTask:transcriptTask||'',
     summary:summary||'', kept:false, source:source||'recorded', kind:kind||'auto' };
+  if(copyFrom) meta.importedFrom = { path:copyFrom.path, size:copyFrom.size, mtime:copyFrom.mtime };
+  if(kf) meta.kf = kf; // key frame every kf ms: quick cuts land within that of the chosen time
   const m = { meta, dir, parent, path: folderPath||[], dirName:name };
   await saveMeta(m);
   state.meetings.push(m);
@@ -1840,6 +2031,7 @@ async function afterConnect(){
   try{ await withTimeout(scan(), 90000, 'Reading the folder'); }catch(e){ if(e.name==='TimeoutError') return renderDriveStuck(e.message); renderConnect('prompt'); toast(folderError(e), true); return; }
   renderSide(); renderNew();
   setTimeout(()=>cleanVideos(false), 4000);
+  setTimeout(()=>hubCatchUp(), 6000);
   if(DeskFS) setTimeout(()=>startTour(false), 800);
   // older meetings: rewrite transcript.txt with the header Meeting Notes reads (title, date, speakers)
   (async()=>{ for(const m of state.meetings){ if(m.meta.transcript && m.meta.transcript.length && m.meta.txtV!==2){ try{ await saveMeta(m); }catch(e){} } } })();
@@ -1870,13 +2062,13 @@ function renderNew(){
       <div id="modeTip" class="tip"></div>
     </div>
     <div class="card">
-      <div class="opt"><input type="checkbox" id="optVideo" ${LS.get('mr_video','1')==='1'?'checked':''}><div><b>Record video</b><div class="d">Untick for audio only (about 15 MB an hour instead of about 500 MB).</div></div></div>
+      <div class="opt"><input type="checkbox" id="optVideo" ${LS.get('mr_video','1')==='1'?'checked':''}><div><b>Record video</b><div class="d">Untick for audio only (about 35 MB an hour instead of ${sizeText(qualityPerHour(videoQuality()))} at ${esc(videoQuality().label.split(':')[0])} quality${DeskFS?', which you can change in Settings':''}).</div></div></div>
       <div class="opt"><input type="checkbox" id="optMic" checked><div style="flex:1"><b>Include my microphone</b><div class="d">So your own voice is in the recording.</div>
         <select id="micSel" style="margin-top:6px;max-width:100%"><option value="">Default microphone</option></select></div></div>
       ${DeskFS?'<input type="checkbox" id="optLive" hidden>':`<div class="opt"><input type="checkbox" id="optLive" ${liveSupported&&LS.get('mr_live','1')==='1'?'checked':''} ${liveSupported?'':'disabled'}><div style="flex:1"><b>Live captions while recording</b><div class="d">Rough captions of <i>your</i> microphone. The full transcript of everyone is made after you stop.</div>
         <select id="liveLang" style="margin-top:6px"><option value="en-IN">English (India)</option><option value="en-GB">English (UK)</option><option value="en-US">English (US)</option><option value="hi-IN">Hindi</option></select></div></div>`}
       <div class="row" style="margin-top:16px"><button class="btn rec big" id="btnStart">Next: sound check →</button><span class="small muted" id="startMsg"></span></div>
-      <p class="small muted" style="margin-top:8px">Please let people know you're recording.</p>
+      <p class="small muted" style="margin-top:8px">Please let people know you're recording.${DeskFS?` Shortcut: <b>${esc(KEYS.hotkey)}</b> starts and stops a recording from any app.`:''}</p>
     </div>
   </div>`;
   const tip = () => { const m=document.querySelector('input[name=mode]:checked').value; LS.set('mr_mode',m);
@@ -1954,7 +2146,8 @@ async function acquire(){
     if(!opts.share && !opts.mic) throw new Error('With "In person", keep the microphone switched on.');
     if(opts.share){
       if(DeskFS) await DeskFS.chooseSource(opts.video);
-      const video = { frameRate:{ideal:15,max:24}, width:{max:1920}, height:{max:1080}, displaySurface: opts.mode==='tab'?'browser':'monitor' };
+      const q = videoQuality();
+      const video = { frameRate:{ideal:q.fps,max:q.fps}, width:{max:q.w}, height:{max:q.h}, displaySurface: opts.mode==='tab'?'browser':'monitor' };
       display = await navigator.mediaDevices.getDisplayMedia({ video, audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:false, suppressLocalAudioPlayback:false },
         systemAudio:'include', windowAudio:'system', selfBrowserSurface:'exclude', surfaceSwitching:'include', monitorTypeSurfaces:'include', preferCurrentTab:false });
     }
@@ -2030,9 +2223,10 @@ async function beginRecording(prep){
   const recorders=[aRec], vChunks=[], aChunks=[];
   let vRec=null, vMime='', fixer=null;
   if(opts.video && vTrack){
-    fixer = fixedSizeTrack(vTrack);
+    const q = videoQuality();
+    fixer = fixedSizeTrack(vTrack, q.w, q.h);
     vMime = pickMime('video', !fixer);
-    vRec = new MediaRecorder(new MediaStream([fixer?fixer.track:vTrack, mixed]), vMime?{mimeType:vMime, videoBitsPerSecond:1200000, audioBitsPerSecond:96000}:{});
+    vRec = new MediaRecorder(new MediaStream([fixer?fixer.track:vTrack, mixed]), vMime?{mimeType:vMime, videoBitsPerSecond:q.vbps, audioBitsPerSecond:96000, videoKeyFrameIntervalDuration:2000}:{});
     recorders.push(vRec);
   }
   let micRec=null, sysRec=null, vcMimeOut=null; const micChunks=[], sysChunks=[];
@@ -2050,13 +2244,19 @@ async function beginRecording(prep){
     startedAt:performance.now(), acc:0, paused:false, notes:[], live:[], interim:'', speech:null, createdAt:Date.now(), stopping:false, lastMetaSave:0 };
   hubStart(rec, prep);
   state.prep = null;
-  const saveRecMeta = () => IDB.set('rec:'+recId, { id:recId, title:opts.title, kind:opts.kind, folder:opts.folder, createdAt:rec.createdAt, durationMs:elapsed(rec), notes:rec.notes, aMime:rec.aMime, vMime:rec.vMime, vcMime:rec.vcMime }).catch(()=>{});
+  const saveRecMeta = () => IDB.set('rec:'+recId, { id:recId, hub:rec.hub||null, title:rec.opts.title, kind:opts.kind, folder:opts.folder, createdAt:rec.createdAt, durationMs:elapsed(rec), notes:rec.notes, aMime:rec.aMime, vMime:rec.vMime, vcMime:rec.vcMime }).catch(()=>{});
   rec.saveRecMeta = saveRecMeta; saveRecMeta();
   // keep a crash-safe copy of every chunk in browser storage until it is safely saved
   aRec.ondataavailable = e => { if(e.data && e.data.size){ aChunks.push(e.data); IDB.addChunk(recId,'a',e.data).catch(()=>{}); if(performance.now()-rec.lastMetaSave>15000){ rec.lastMetaSave=performance.now(); saveRecMeta(); } } };
   if(vRec) vRec.ondataavailable = e => { if(e.data && e.data.size){ vChunks.push(e.data); IDB.addChunk(recId,'v',e.data).catch(()=>{}); } };
   recorders.forEach(r=>r.start(1000));
-  if(vTrack) vTrack.addEventListener('ended', ()=>{ if(state.rec===rec && !rec.stopping) stopRecording(); });
+  if(vTrack) vTrack.addEventListener('ended', ()=>{ if(state.rec===rec && !rec.stopping) stopRecording(false, 'The window or screen being recorded closed, so the recording stopped.'); });
+  // a recorded window that closes stops the recording (checked every 3 seconds, in case the video feed does not say so itself)
+  const src = DeskFS && rec.display && DeskFS.curSource;
+  if(src && String(src).startsWith('window:')) rec.alive = setInterval(async()=>{
+    if(state.rec!==rec || rec.stopping) return clearInterval(rec.alive);
+    if(!(await desk.sourceAlive(src).catch(()=>true)) && state.rec===rec && !rec.stopping){ clearInterval(rec.alive); stopRecording(false, 'The meeting window was closed, so the recording stopped.'); }
+  }, 3000);
   window.onbeforeunload = e => { e.preventDefault(); e.returnValue=''; return ''; };
   renderRecording();
   watchSound(rec); watchDisk(rec); if(window.desk) desk.recording(true).catch(()=>{});
@@ -2068,12 +2268,13 @@ function renderRecording(){
   $('#main').innerHTML = `<div class="wrap">
     <div class="card" id="recCard">
       <div class="recbar"><span class="pulse"></span><span class="timer" id="timer">0:00</span><span style="flex:1"></span>
-        <button class="btn" id="btnPause" title="Ctrl + Alt + P">${rec.paused?'▶ Resume':'❚❚ Pause'}</button><button class="btn" id="btnNext" title="Save this recording and start a new one">Stop &amp; start next</button><button class="btn rec" id="btnStop" title="Ctrl + Alt + R">■ Stop &amp; save</button></div>
+        <button class="btn" id="btnPause" title="${esc(KEYS.pausekey)}">${rec.paused?'▶ Resume':'❚❚ Pause'}</button><button class="btn" id="btnNext" title="Save this recording and start a new one">Stop &amp; start next</button><button class="btn rec" id="btnStop" title="Ctrl + Alt + R">■ Stop &amp; save</button></div>
       <div class="meters" style="margin-top:10px">
         <div><span class="small">Computer sound${rec.sys?'':' — not shared'}</span><div class="meter"><div id="mSys"></div></div></div>
         <div><span class="small">Your mic${rec.mc?'':' — off'}</span><div class="meter"><div id="mMic"></div></div></div>
       </div>
       <div class="tip" id="soundWarn" hidden style="border-color:var(--rec)"></div>
+      ${DeskFS?`<div class="small muted" style="margin-top:6px">Shortcuts: <b>${esc(KEYS.hotkey)}</b> stops and saves · <b>${esc(KEYS.pausekey)}</b> pauses (work from any app)</div>`:''}
       <div class="small muted" style="margin-top:6px">${esc(rec.opts.title)} · ${rec.vRec?'Video + audio':'Audio only'} · saving to ☁ ${esc(Drive.root.name)}${rec.opts.folder?' › '+esc(rec.opts.folder.replace(/\//g,' › ')):''}</div>
       ${rec.display && rec.display.getVideoTracks().length ? `<video class="preview${LS.get('mr_pvhide','0')==='1'?' hid':''}" id="preview" muted autoplay playsinline></video><div style="text-align:center"><a href="#" class="small" id="pvHide">${LS.get('mr_pvhide','0')==='1'?'Show preview':'Hide preview'}</a></div>` : ''}
     </div>
@@ -2122,8 +2323,15 @@ function startLive(rec){
   r.onend = () => { if(state.rec===rec && !rec.stopping && !rec.speechDead){ try{ r.start(); }catch(e){} } };
   try{ r.start(); rec.speech=r; }catch(e){}
 }
-async function stopRecording(next){
+async function stopRecording(next, reason){
   const rec=state.rec; if(!rec || rec.stopping) return; rec.stopping=true;
+  clearInterval(rec.alive); closeSilencePrompt();
+  // tell the person, even when the app is in the background
+  if(reason || !document.hasFocus()){
+    try{ new Notification('Recording stopped', { body: (reason ? reason+' ' : '') + '“'+rec.opts.title+'” is being saved.' }); }catch(e){}
+    if(window.desk && desk.showWindow) desk.showWindow().catch(()=>{});
+    if(reason) toast(reason);
+  }
   if(window.desk) desk.recording(false).catch(()=>{});
   const btn=$('#btnStop'); if(btn){ btn.disabled=true; btn.textContent='Saving…'; }
   if(!rec.paused) rec.acc += performance.now()-rec.startedAt;
@@ -2149,7 +2357,7 @@ async function stopRecording(next){
   try{
     const tt = rec.vcMime || rec.aMime || 'audio/webm';
     const micTrack = rec.micChunks.length ? new Blob(rec.micChunks,{type:tt}) : null, sysTrack = rec.sysChunks.length ? new Blob(rec.sysChunks,{type:tt}) : null;
-    const m = await createMeeting({ kind:rec.opts.kind, title:rec.opts.title, createdAt:rec.createdAt, durationMs, folderPath: rec.opts.folder?rec.opts.folder.split('/'):[], video, audio, micTrack, sysTrack, notes:rec.notes, live:rec.live, source:'recorded', onStep:showSaving });
+    const m = await createMeeting({ kf: rec.vRec?2000:0, kind:rec.opts.kind, title:rec.opts.title, createdAt:rec.createdAt, durationMs, folderPath: rec.opts.folder?rec.opts.folder.split('/'):[], video, audio, micTrack, sysTrack, notes:rec.notes, live:rec.live, source:'recorded', onStep:showSaving });
     await IDB.clearChunks(rec.id).catch(()=>{}); await IDB.del('rec:'+rec.id).catch(()=>{});
     state.saving=state.saving.filter(x=>x!==job); state.bgSave--;
     const hasT=m.meta.transcript&&m.meta.transcript.length;
@@ -2231,6 +2439,7 @@ async function recoverPending(id){
     const m = await createMeeting({ kind:p.kind, title:p.title, createdAt:p.createdAt, durationMs:p.durationMs, folderPath:p.folder?p.folder.split('/'):[], video:b.video, audio:b.audio, micTrack:b.micTrack, sysTrack:b.sysTrack, notes:p.notes, source:'recovered', onStep:showSaving });
     await IDB.clearChunks(id); await IDB.del('rec:'+id); delete state.pendingErr[id]; await loadPending();
     toast('Recovered and saved'); openMeeting(m.meta.id);
+    if(p.hub) hubRecovered(m, p.hub, p.durationMs);
   }catch(e){ state.pendingErr[id]=folderError(e); toast('Could not save: '+folderError(e)+'. Use “Download a copy” to keep it safe.', true); renderNew(); }
 }
 
@@ -2348,13 +2557,14 @@ function drawActions(){
       <button class="btn small ${M.kept?'on':''}" id="btnKeep" title="Mark that you've reviewed this and want to keep it">${M.kept?'✓ Kept':'Keep'}</button>
       <button class="btn small" id="btnCopyNotes" title="Copies the title, your notes and the transcript">⧉ Copy transcript</button>
       <span style="flex:1"></span>
-      ${DeskFS?'<button class="btn small ghost" id="btnFiles" title="Video, audio and other files of this meeting">📂 Files</button>':''}
+      ${DeskFS?cutButton(m):''}${DeskFS?'<button class="btn small ghost" id="btnFiles" title="Video, audio and other files of this meeting">📂 Files</button>':''}
       <button class="btn small ghost" id="btnMove" title="Move to another folder">📁 ${esc(m.path.length?m.path[m.path.length-1]:(Drive.root&&Drive.root.multi?Drive.root.name:'Top level'))} ▾</button>
       <button class="btn small ghost" id="btnMore" title="More">⋯</button>
       <input type="file" id="replFile" accept="video/*" hidden>
     </div>
     <div id="delBox"></div>`;
   $('#btnCopyNotes').onclick = () => copyText(exportMarkdown(m, true));
+  bindCut(m);
   $('#btnKeep').onclick = async () => { M.kept=!M.kept; await saveMeta(m); drawActions(); renderSide(); };
   $('#btnMove').onclick = e => { const cur=pkey(m.path); popMenu(e.currentTarget, [''].concat(state.folders.map(pkey)).filter(k=>k!==cur).map(k=>({ label: k ? '📁 '+k.split('/').join(' › ') : (Drive.root&&Drive.root.multi?Drive.root.name+' (usual place)':'Top level'), fn: async()=>{ await moveMeeting(m,k); drawActions(); renderSide(); } }))); };
   const bf=$('#btnFiles'); if(bf) bf.onclick = e => filesPanel(e.currentTarget, m);
@@ -2456,7 +2666,7 @@ function drawTranscript(m, body){
   const canChannels = !!(M.files.mic && M.files.sys);
   const controls = running ? `<div class="card"><h2>${txLabel()}…</h2><div class="progress"><div id="txBar"></div></div><div class="small muted" id="txMsg">Starting…</div><div class="row" style="margin-top:10px"><button class="btn small" id="txCancel">Stop</button></div></div>` : `
     <h2>${hasT?'Re-transcribe':'Make the transcript'}</h2>
-    ${DeskFS&&!PRO.active?proUpsell('Gemini transcripts (most accurate, good with Hindi–English) and automatic notes'):''}${DeskFS&&PRO.active?`<select id="txEng" style="width:100%;margin-bottom:8px"><option value="gemini" ${useGeminiPref()?'selected':''}>Gemini: most accurate${LS.get('mr_gem_key','')?'':' (add your key in Settings)'}</option><option value="local" ${useGeminiPref()?'':'selected'}>On this laptop: free and private, draft quality</option></select>`:''}
+    ${DeskFS&&hubM(m)?'<p class="small muted" style="margin:0 0 8px">Hub meeting: transcribed with the company Gemini.</p>':''}${DeskFS&&!PRO.active&&!hubM(m)?proUpsell('Gemini transcripts (most accurate, good with Hindi–English) and automatic notes'):''}${DeskFS&&PRO.active&&!hubM(m)?`<select id="txEng" style="width:100%;margin-bottom:8px"><option value="gemini" ${useGeminiPref()?'selected':''}>Gemini: most accurate${LS.get('mr_gem_key','')?'':' (add your key in Settings)'}</option><option value="local" ${useGeminiPref()?'':'selected'}>On this laptop: free and private, draft quality</option></select>`:''}
     <p class="small muted" style="margin-top:-4px" id="txWhere">Runs on this laptop; nothing is uploaded. Models download once (internet needed the first time).</p>
     <div class="grid2" id="txLocal"><select id="txModel">${MODELS.map(x=>`<option value="${x.id}" ${x.id===defModel?'selected':''}>${esc(x.label)}</option>`).join('')}</select>
     <select id="txLang">${LANGS.map(l=>`<option value="${l.v}" ${l.v===LS.get('mr_lang','english')?'selected':''}>Language spoken: ${l.l}</option>`).join('')}</select></div>
@@ -2496,6 +2706,7 @@ function drawTranscript(m, body){
   const eng=()=>{ const e=$('#txEng'); if(!e) return; const g=e.value==='gemini'; ['#txLocal','#txSpkRow','#txHint'].forEach(id=>{ const el=$(id); if(el) el.style.display=g?'none':''; });
     $('#txWhere').textContent = g ? "Sends the meeting's audio to Google Gemini, which works out the language and who is speaking. Usually takes a few minutes." : 'Runs on this laptop; nothing is uploaded. A draft: expect some wrong or missing words. Models download once (internet needed the first time).'; };
   if($('#txEng')){ $('#txEng').onchange=eng; eng(); }
+  if(DeskFS && hubM(m)){ ['#txLocal','#txSpkRow','#txHint'].forEach(id=>{ const el=$(id); if(el) el.style.display='none'; }); const w=$('#txWhere'); if(w) w.textContent="Sends the meeting's audio to the company Gemini through Hub. Usually takes a few minutes."; }
   const go=$('#txGo'); if(go) go.onclick=()=>{ if($('#txEng')){ if($('#txEng').value==='gemini' && !LS.get('mr_gem_key','')){ toast('Add your Gemini API key in Settings first, or choose "On this laptop".', true); openSettings(); return; } LS.set('mr_engine',$('#txEng').value); } LS.set('mr_model',$('#txModel').value); LS.set('mr_lang',$('#txLang').value); LS.set('mr_task',$('#txTask').value); LS.set('mr_spk',$('#txSpk').checked?'1':'0'); startTranscribe(m, $('#txModel').value, $('#txLang').value, $('#txTask').value, {spk:$('#txSpk').checked}); };
   const sg=$('#spkGo'); if(sg) sg.onclick=()=>startSpeakers(m, +$('#spkK').value);
   const c=$('#txCancel'); if(c) c.onclick=()=>{ const t=state.tx; if(t){ const x=state.meetings.find(q=>q.meta.id===t.id); if(x) stopWork(x, true); else t.cancel=true; } };
@@ -2789,7 +3000,7 @@ async function queueJob(job){
 }
 async function runJob(job){
   const m=job.m, M=m.meta;
-  if(state.rec && (job.onlySpk || !useGemini())){ state.txWait=M.id; renderSide(); toast('Transcription on this laptop starts when the recording ends, so it doesn\'t slow the recording.'); while(state.rec || state.prep) await new Promise(r=>setTimeout(r,2000)); state.txWait=null; }
+  if(state.rec && (job.onlySpk || !useGemini(job.m))){ state.txWait=M.id; renderSide(); toast('Transcription on this laptop starts when the recording ends, so it doesn\'t slow the recording.'); while(state.rec || state.prep) await new Promise(r=>setTimeout(r,2000)); state.txWait=null; }
   let { model, lang, task } = job;
   model = model || LS.get('mr_model', MODELS[1].id);
   lang = (lang===undefined) ? LS.get('mr_lang','english') : lang;
@@ -2802,7 +3013,7 @@ async function runJob(job){
   if(state.currentId===M.id){ state.tab='transcript'; drawTab(); }
   let ok=false;
   try{
-    const gem = !job.onlySpk && useGemini();
+    const gem = !job.onlySpk && useGemini(job.m);
     if(gem) await transcribeGemini(m, task, tx);
     else if(!job.onlySpk){ await transcribeInto(m, model, lang, task, tx); }
     if(M.transcript && M.transcript.length){
@@ -2824,15 +3035,20 @@ async function runJob(job){
   renderSide();
   if(!m.gone && state.currentId===M.id && state.view==='meeting') openMeeting(M.id);
   if(ok && M.transcript && M.transcript.length && !job.onlySpk && M.files.mic && M.files.sys && LS.get('mr_drop_voice','1')==='1') dropVoiceTracks(m).catch(e=>logErr('voice files', e.message));
-  if(ok && /^gemini:/.test(M.transcriptModel||'') && M.transcript && M.transcript.length && !job.onlySpk && hasGemKey()) geminiNotes(m);
+  if(ok && /^gemini:/.test(M.transcriptModel||'') && M.transcript && M.transcript.length && !job.onlySpk && hasGemKey(m)) geminiNotes(m);
 }
 function useGeminiPref(){ return !!PRO.active && LS.get('mr_engine','gemini')==='gemini'; }
-function useGemini(){ return !!(DeskFS && useGeminiPref() && LS.get('mr_gem_key','')); }
+function useGemini(m){ return !!(DeskFS && ((m && hubM(m)) || (useGeminiPref() && LS.get('mr_gem_key','')))); }
 async function transcribeGemini(m, task, tx){
-  const M=m.meta; const name=M.files.audio||M.files.video; if(!name) throw new Error('no audio file found');
-  const fh=await m.dir.getFileHandle(name);
+  const M=m.meta; let name=M.files.audio||M.files.video; if(!name) throw new Error('no audio file found');
   state.gemTx=tx;
-  const r=await desk.geminiTranscribe({ job:M.id, file:fh.path, key:LS.get('mr_gem_key',''), model:LS.get('mr_gem_model','')||undefined, durationMs:M.durationMs, translate:task==='translate' });
+  // an imported video has no separate sound file: take the sound out first (about 8 times cheaper than sending the video)
+  if(!M.files.audio && M.files.video && window.desk && desk.mediaAudio && m.dir.path){
+    try{ const a=await desk.mediaAudio({ dir:m.dir.path, video:M.files.video }); M.files.audio=a.name; M.sizes=M.sizes||{}; M.sizes.audio=a.size; await saveMeta(m); name=a.name; }
+    catch(e){ logErr('audio-only', e.message); toast('Could not take the sound out of the video, so the whole video is sent to Gemini instead. '+e.message, true); }
+  }
+  const fh=await m.dir.getFileHandle(name);
+  const r=await desk.geminiTranscribe({ job:M.id, file:fh.path, key:gemKeyFor(m), model:LS.get('mr_gem_model','')||undefined, durationMs:M.durationMs, translate:task==='translate' });
   state.gemTx=null;
   if(tx.cancel) throw new Error('cancelled');
   const ids={}, names={}; let n=0;
@@ -3103,6 +3319,7 @@ function openSettings(){
   const dn=$('#driveName'); if(dn) dn.textContent = Drive.root ? Drive.root.name : 'not connected';
   if(DeskFS){ drawPlaces(); $('#txEngine').value=LS.get('mr_engine','gemini'); $('#gemKey').value=LS.get('mr_gem_key',''); $('#gemModel').value=LS.get('mr_gem_model',''); $('#gemMsg').textContent=''; $('#autoAll').value=LS.get('mr_after','ask'); $('#dropVoice').checked=LS.get('mr_drop_voice','1')==='1'; $('#vidKeep').value=LS.get('mr_vid_days','0'); }
   hubSettingsDraw(); proSettingsDraw();
+  if(DeskFS){ $('#recSetBox').hidden=false; recSettingsDraw(); }
   $('#settings').showModal();
 }
 $('#btnSettings').onclick = openSettings;
@@ -3111,6 +3328,7 @@ $('#setSave').onclick = () => {
   if(DeskFS){ LS.set('mr_engine',$('#txEngine').value); LS.set('mr_gem_key',$('#gemKey').value.trim()); LS.set('mr_gem_model',$('#gemModel').value.trim()); }
   if(DeskFS){ LS.set('mr_after',$('#autoAll').value); LS.set('mr_drop_voice',$('#dropVoice').checked?'1':'0'); const vd=$('#vidKeep').value, was=LS.get('mr_vid_days','0'); LS.set('mr_vid_days',vd); if(vd!=='0' && vd!==was) setTimeout(()=>cleanVideos(true),300); }
   LS.set('mr_model', $('#defModel').value);
+  if(DeskFS) recSettingsSave();
   $('#settings').close(); toast('Settings saved');
   if(state.view==='meeting') drawActions();
 };
@@ -3126,6 +3344,7 @@ $('#search').oninput = e => { state.query=e.target.value; renderSide(); };
   try{ await IDB.open(); }catch(e){ toast('Browser storage is unavailable; recordings cannot be protected against crashes.', true); }
   await Drive.load();
   try{ await proInit(); }catch(e){ logErr('licence', e.message); }
+  await loadKeys();
   try{ state.legacy = await IDB.legacyAll() || []; }catch(e){ state.legacy=[]; }
   await loadPending();
   if(state.pending.length){ $('#main').innerHTML = `<div class="wrap"><p class="muted">Opening your recordings…</p>${pendingCard()}</div>`; bindPending(); }

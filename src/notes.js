@@ -4,7 +4,10 @@ const ITEM = { type: 'OBJECT', properties: { text: { type: 'STRING' }, at: { typ
 const atSecs = a => { const p = String(a || '').trim().split(':').map(Number); return p.length > 1 && !p.some(isNaN) ? p.reduce((x, v) => x * 60 + v, 0) : NaN; };
 const atLink = a => { const s = atSecs(a); return isFinite(s) ? ` <a class="ts" data-seek="${s}" title="Play from here">${fmt(s * 1000)}</a>` : ''; };
 function notesMaterial(m) { return exportMarkdown(m, true); }
-function hasGemKey() { return !!(DeskFS && PRO.active && LS.get('mr_gem_key', '')); }
+// Hub meetings always use the company Gemini (through Hub), whatever this laptop's own setting is.
+function hubM(m) { m = m || (typeof current === 'function' ? current() : null); return !!(m && m.meta && m.meta.hub && HubC.on()); }
+function hasGemKey(m) { return !!(DeskFS && (hubM(m) || (PRO.active && LS.get('mr_gem_key', '')))); }
+function gemKeyFor(m) { return hubM(m) ? HubC.token() : LS.get('mr_gem_key', ''); }
 
 function parseNotes(text) {
   let t = String(text).trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
@@ -75,7 +78,7 @@ function bindAsk(m, body) {
     const q = $('#askQ').value.trim(); if (!q) return; const out = $('#askA');
     out.innerHTML = '<span class="muted small">Thinking…</span>'; go.disabled = true;
     try {
-      const a = await desk.geminiText({ key: LS.get('mr_gem_key', ''), model: LS.get('mr_gem_model', '') || undefined, maxTokens: 4096,
+      const a = await desk.geminiText({ key: gemKeyFor(m), model: LS.get('mr_gem_model', '') || undefined, maxTokens: 4096,
         prompt: `Answer the question using only this meeting transcript and notes. Be brief and specific. After each fact, give the time it was said as [H:MM:SS]. If it was not discussed, say so plainly. Answer in simple English.\n\nQuestion: ${q}\n\n--- MATERIAL ---\n${notesMaterial(m)}` });
       out.innerHTML = esc(a.trim()).replace(/\[(\d{1,2}:\d{2}(?::\d{2})?)\]/g, (x, t) => atLink(t) || x).replace(/\n/g, '<br>');
       out.querySelectorAll('[data-seek]').forEach(el => el.onclick = () => seek(+el.dataset.seek));
@@ -122,6 +125,7 @@ async function cleanVideos(ask) {
 
 /* ---------- send feedback ---------- */
 if (window.desk) document.addEventListener('DOMContentLoaded', () => {
+  const im = $('#btnImportMany'); if (im && DeskFS) { im.hidden = false; im.onclick = () => { document.body.classList.remove('side-open'); importMany(); }; }
   const aa = $('#btnAskAll'); if (aa) { aa.hidden = false; aa.onclick = () => { document.body.classList.remove('side-open'); renderAskAll(state.folder || '*'); }; }
   const ta = $('#tourAgain'); if (ta) { ta.hidden = false; ta.onclick = () => { $('#settings').close(); startTour(true); }; }
   const dlg = $('#feedback'), b = $('#btnFeedback'); if (!dlg || !b) return;
@@ -375,7 +379,7 @@ function renderAskAll(folderKey) {
 
 /* ---------- first-run tour ---------- */
 const TOUR = [
-  ['#btnNew', 'Start a recording', 'Records your screen or a window, the meeting sound and your microphone. You can also press Ctrl + Alt + R from anywhere.'],
+  ['#btnNew', 'Start a recording', 'Records your screen or a window, the meeting sound and your microphone. You can also press Ctrl + Alt + R (or the shortcut you set in Settings) from anywhere.'],
   ['label.btn:has(#importFile)', 'Bring in a recording', 'Already have a recording from Zoom or your phone? Import it to get a transcript and notes.', '.side-actions'],
   ['#btnAskAll', 'Ask across meetings', 'Ask one question about many meetings at once, for example everything a client said about pricing.'],
   ['.search', 'Search everything', 'Finds words in every meeting\'s title, transcript and notes.'],
@@ -512,7 +516,7 @@ function carryFixes(n, old) {
 }
 const fixCount = n => n && n.v === 2 ? (n.facts || []).filter(f => f.fixed).length + (n.promises || []).filter(p => p.fixed).length : 0;
 async function gemCall(m, prompt) {
-  return parseNotes(await desk.geminiText({ job: 'notes:' + m.meta.id, key: LS.get('mr_gem_key', ''), model: LS.get('mr_gem_model', '') || undefined, prompt, schema: NOTES2_SCHEMA, maxTokens: 65536 }));
+  return parseNotes(await desk.geminiText({ job: 'notes:' + m.meta.id, key: gemKeyFor(m), model: LS.get('mr_gem_model', '') || undefined, prompt, schema: NOTES2_SCHEMA, maxTokens: 65536 }));
 }
 async function geminiNotes(m, type, retryOnly) {
   const M = m.meta; const kind = kindOf(type || M.notesKind || M.kind || 'auto');

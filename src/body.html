@@ -8,6 +8,7 @@
     <div id="txBanner"></div>
     <div id="migrateBar"></div>
     <input class="search" id="search" placeholder="Search meetings and transcripts">
+    <button class="asklink" id="btnImportMany" hidden title="Import many recordings at once, from a folder or a selection of files">⇪ Import many files or a folder</button>
     <button class="asklink" id="btnAskAll" hidden title="Ask one question about many meetings">✦ Ask across meetings</button>
     <div id="folders"></div>
     <div id="chips"></div>
@@ -57,6 +58,7 @@
     <select id="vidKeep"><option value="0">Keep videos forever</option><option value="7">Delete videos after 7 days</option><option value="30">Delete videos after 30 days</option><option value="90">Delete videos after 90 days</option></select>
     <p class="small muted" id="vidInfo">Audio, transcript and notes are always kept. Meetings marked Kept keep their video. Deleted videos go to the Recycle Bin (or Google Drive's Trash).</p>
   </div>
+  <div id="recSetBox" hidden></div>
   <label for="defModel">On-this-laptop transcript quality</label>
   <select id="defModel"></select>
   <div class="row setfoot">
