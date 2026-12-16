@@ -24,33 +24,41 @@ function recSettingsDraw() {
     <p class="small muted" id="vidQNote" style="margin:4px 0 0"></p>
     <label for="silMin">If nobody speaks for a while during a recording</label>
     <select id="silMin" style="width:100%">${[['0', 'Do nothing'], ['2', 'After 2 minutes, ask whether the meeting is over'], ['3', 'After 3 minutes, ask whether the meeting is over'], ['5', 'After 5 minutes, ask whether the meeting is over'], ['10', 'After 10 minutes, ask whether the meeting is over']].map(([v, l]) => `<option value="${v}" ${String(silenceMinutes()) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-    <label>Keyboard shortcuts <span class="small muted" style="font-weight:400">(work even when the app is in the background)</span></label>
-    <div class="row" style="gap:8px;flex-wrap:wrap"><span class="small" style="min-width:140px">Start / stop recording</span><input id="keyRec" readonly style="width:170px" title="Click, then press the keys you want"><span class="small" style="min-width:60px;margin-left:8px">Pause</span><input id="keyPause" readonly style="width:170px" title="Click, then press the keys you want"><button class="btn small ghost" id="keyReset">Reset</button></div>
-    <p class="small muted" id="keyMsg" style="margin:4px 0 0">Click a box, then press the keys together (for example Ctrl + Shift + S).</p>`;
+`;
   const note = () => { const q = QUALITY[$('#vidQ').value]; $('#vidQNote').textContent = q.heavy ? 'Uses the most space and needs a fast laptop: on older laptops the video can stutter. Transcripts cost the same at any quality (only the sound is used).' : 'Transcripts and notes cost the same at any quality (only the sound is used).'; };
   $('#vidQ').onchange = note; note();
-  const pending = { rec: (KEYS.keys || {}).rec, pause: (KEYS.keys || {}).pause };
-  const show = () => { $('#keyRec').value = KEYS.hotkey; $('#keyPause').value = KEYS.pausekey; };
+  keysDraw();
+}
+function keysDraw() {
+  const kb = $('#keysBox'); if (!kb) return;
+  kb.innerHTML = `<table class="keytbl"><tbody>
+      <tr><td>Start or stop a recording</td><td><kbd id="keyRec"></kbd></td><td><button class="btn small" data-chg="rec">Change</button></td></tr>
+      <tr><td>Pause or resume</td><td><kbd id="keyPause"></kbd></td><td><button class="btn small" data-chg="pause">Change</button></td></tr>
+    </tbody></table>
+    <div class="row" style="gap:10px;margin-top:6px"><button class="btn small ghost" id="keyReset">Back to the default keys</button><span class="small muted" id="keyMsg"></span></div>`;
+  const show = () => { $('#keyRec').textContent = KEYS.hotkey; $('#keyPause').textContent = KEYS.pausekey; };
   show();
-  const capture = (el, which) => {
-    el.onfocus = () => { el.value = 'Press the keys…'; };
-    el.onblur = show;
-    el.onkeydown = async e => {
-      e.preventDefault();
+  let listen = null;
+  const stop = () => { if (listen) document.removeEventListener('keydown', listen, true); listen = null; kb.querySelectorAll('kbd').forEach(k => k.classList.remove('wait')); show(); };
+  kb.querySelectorAll('[data-chg]').forEach(btn => btn.onclick = () => {
+    stop(); const which = btn.dataset.chg, el = which === 'rec' ? $('#keyRec') : $('#keyPause');
+    el.textContent = 'Press the new keys… (Esc to cancel)'; el.classList.add('wait');
+    listen = async e => {
+      e.preventDefault(); e.stopPropagation();
       if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
-      if (e.key === 'Escape') { el.blur(); return; }
+      if (e.key === 'Escape') { stop(); $('#keyMsg').textContent = ''; return; }
       const mods = []; if (e.ctrlKey || e.metaKey) mods.push('CommandOrControl'); if (e.altKey) mods.push('Alt'); if (e.shiftKey) mods.push('Shift');
-      if (!mods.length || (mods.length === 1 && mods[0] === 'Shift')) { $('#keyMsg').textContent = 'Use Ctrl (or ⌘ on a Mac) or Alt with a key, so it does not clash with typing.'; return; }
-      let key = e.code.startsWith('Key') ? e.code.slice(3) : e.code.startsWith('Digit') ? e.code.slice(5) : /^F\d+$/.test(e.key) ? e.key : null;
-      if (!key) { $('#keyMsg').textContent = 'Use a letter, a number or F1–F12 with Ctrl or Alt.'; return; }
-      pending[which] = mods.concat(key).join('+');
-      try { Object.assign(KEYS, await desk.setKeys(pending)); $('#keyMsg').textContent = 'Saved: ' + KEYS.hotkey + ' starts and stops, ' + KEYS.pausekey + ' pauses.'; }
-      catch (er) { pending[which] = (KEYS.keys || {})[which]; $('#keyMsg').textContent = er.message; }
-      el.blur();
+      if (!mods.length || (mods.length === 1 && mods[0] === 'Shift')) { $('#keyMsg').textContent = 'Hold Ctrl (⌘ on a Mac) or Alt, then press a key, so it doesn\'t clash with typing.'; return; }
+      const key = e.code.startsWith('Key') ? e.code.slice(3) : e.code.startsWith('Digit') ? e.code.slice(5) : /^F\d+$/.test(e.key) ? e.key : null;
+      if (!key) { $('#keyMsg').textContent = 'Use a letter, a number or F1–F12 together with Ctrl or Alt.'; return; }
+      const want = Object.assign({}, KEYS.keys || {}); want[which] = mods.concat(key).join('+');
+      try { Object.assign(KEYS, await desk.setKeys(want)); $('#keyMsg').textContent = 'Saved.'; }
+      catch (er) { $('#keyMsg').textContent = er.message; }
+      stop();
     };
-  };
-  capture($('#keyRec'), 'rec'); capture($('#keyPause'), 'pause');
-  $('#keyReset').onclick = async () => { try { Object.assign(KEYS, await desk.setKeys({})); show(); $('#keyMsg').textContent = 'Back to ' + KEYS.hotkey + ' and ' + KEYS.pausekey + '.'; } catch (e) { $('#keyMsg').textContent = e.message; } };
+    document.addEventListener('keydown', listen, true);
+  });
+  $('#keyReset').onclick = async () => { stop(); try { Object.assign(KEYS, await desk.setKeys({})); show(); $('#keyMsg').textContent = 'Back to the default keys.'; } catch (e) { $('#keyMsg').textContent = e.message; } };
 }
 function recSettingsSave() {
   if (!$('#vidQ')) return;

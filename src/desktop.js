@@ -65,8 +65,8 @@ const DeskFS = window.desk ? (() => {
         const ov = document.createElement('div');
         ov.className = 'deskPick';
         ov.innerHTML = `<div class="card"><h2>What should the video show?</h2>
-          <p class="muted small">All sound from this laptop is recorded either way, even with headphones on. If you pick a window, the recording stops by itself when that window closes.</p>
-          <p class="small tip" style="margin:6px 0 0">Meeting in a Chrome tab? Drag that tab out of Chrome so it becomes its own window, then pick that window here. Only that meeting is recorded, and closing it stops the recording.</p>
+          <p class="muted small">All sound from this laptop is recorded either way, even with headphones on.</p>
+          <p class="small tip" style="margin:6px 0 0">Meeting in a Chrome tab? Drag that tab out of Chrome so it becomes its own window, then pick that window here. Only that meeting is recorded.</p>
           <div class="deskGrid">${list.map(s => `<button class="deskSrc" data-id="${esc(s.id)}"><img src="${s.thumb}" alt=""><span>${s.screen ? '🖥 ' : ''}${esc(s.name)}</span></button>`).join('')}</div>
           <div class="row" style="margin-top:12px"><button class="btn" id="deskCancel">Cancel</button></div></div>`;
         document.body.appendChild(ov);
@@ -243,10 +243,7 @@ function updateRecBar() {
 if (window.desk) {
   desk.onPause && desk.onPause(() => { if (state.rec) { togglePause(); updateRecBar(); toast(state.rec.paused ? 'Recording paused' : 'Recording resumed'); } });
 }
-function toastAct(msg, label, fn) {
-  toast(msg); const t = document.querySelector('.toast'); if (!t) return; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), 9000);
-  const b = document.createElement('button'); b.className = 'btn small'; b.style.marginLeft = '10px'; b.textContent = label; b.onclick = () => { t.remove(); fn(); }; t.appendChild(b);
-}
+function toastAct(msg, label, fn) { toast(msg, false, [{ label, fn }]); }
 
 if (window.desk && desk.onUpdate) desk.onUpdate(d => {
   const go = () => { if (state.rec) return toast('The update installs after your recording. Stop the recording, then restart.', true); desk.installUpdate().catch(e => toast(e.message, true)); };

@@ -11,7 +11,17 @@ function safeName(s){ return String(s||'').replace(/[<>:"/\\|?*\x00-\x1F]/g,'').
 function stamp(ts){ const d=new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}-${pad(d.getMinutes())}`; }
 const LS = { get(k,d){ try{ const v=localStorage.getItem(k); return v===null?d:v; }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} } };
 let toastTimer;
-function toast(msg, err){ document.querySelectorAll('.toast').forEach(t=>t.remove()); const t=document.createElement('div'); t.className='toast'+(err?' err':''); t.textContent=msg; document.body.appendChild(t); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.remove(), err?8000:3200); }
+// Messages: a light card with dark text (red edge for problems), a close button and optional quick-action buttons
+function toast(msg, err, actions){
+  document.querySelectorAll('.toast').forEach(t=>t.remove());
+  const t=document.createElement('div'); t.className='toast'+(err?' err':''); t.setAttribute('role', err?'alert':'status');
+  t.innerHTML='<span class="t-ic">'+(err?'!':'✓')+'</span><span class="t-msg"></span><span class="t-act"></span><button class="t-x" title="Close">✕</button>';
+  t.querySelector('.t-msg').textContent=msg;
+  (actions||[]).forEach((a,i)=>{ const b=document.createElement('button'); b.className='btn small'+(i===0?' primary':''); b.textContent=a.label; b.onclick=()=>{ t.remove(); a.fn(); }; t.querySelector('.t-act').appendChild(b); });
+  t.querySelector('.t-x').onclick=()=>t.remove();
+  document.body.appendChild(t); clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>t.remove(), actions&&actions.length?15000:(err?10000:4500));
+}
 async function copyText(t){ try{ await navigator.clipboard.writeText(t); toast('Copied'); } catch(e){ const ta=document.createElement('textarea'); ta.value=t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('Copied'); } }
 function extFor(b){ const t=(b&&b.type)||''; if(t.includes('webm')) return 'webm'; if(t.includes('mp4')) return t.startsWith('audio')?'m4a':'mp4'; if(t.includes('mpeg')) return 'mp3'; if(t.includes('wav')) return 'wav'; if(t.includes('ogg')) return 'ogg'; const n=(b&&b.name)||''; const m=n.match(/\.(\w{2,4})$/); return m?m[1].toLowerCase():'bin'; }
 const NOTES_URL_DEFAULT = 'https://claude.ai/artifact/Txp6VdDXpBTph9bs9E4LZE';
@@ -96,7 +106,7 @@ async function saveMeta(m){
   try{ await writeFile(m.dir, 'notes.md', exportMarkdown(m, false, true)); }catch(e){}
   if(m.meta.transcript && m.meta.transcript.length){ try{ await writeFile(m.dir, 'transcript.txt', transcriptFile(m)); }catch(e){} }
 }
-async function createMeeting({title, createdAt, durationMs, folderPath, video, audio, micTrack, sysTrack, notes, live, transcript, summary, transcriptModel, transcriptTask, source, onStep, kind, copyFrom, kf}){
+async function createMeeting({title, createdAt, durationMs, folderPath, video, audio, micTrack, sysTrack, notes, live, transcript, summary, transcriptModel, transcriptTask, source, onStep, kind, copyFrom, kf, stopReason}){
   const parent = await dirAt(folderPath||[], true);
   const base = safeName(stamp(createdAt)+' '+title); let name=base, i=2;
   while(await exists(parent, name)) name = base+' ('+(i++)+')';
@@ -116,6 +126,7 @@ async function createMeeting({title, createdAt, durationMs, folderPath, video, a
     hasVideo: !!isVid || !!(copyFrom && copyFrom.isVideo), files, sizes, notes:notes||[], live:live||[], transcript:transcript||[], transcriptModel:transcriptModel||'', transcriptTask:transcriptTask||'',
     summary:summary||'', kept:false, source:source||'recorded', kind:kind||'auto' };
   if(copyFrom) meta.importedFrom = { path:copyFrom.path, size:copyFrom.size, mtime:copyFrom.mtime };
+  if(stopReason) meta.stopReason = stopReason; // why the recording ended (for checking problems later)
   if(kf) meta.kf = kf; // key frame every kf ms: quick cuts land within that of the chosen time
   const m = { meta, dir, parent, path: folderPath||[], dirName:name };
   await saveMeta(m);
@@ -309,6 +320,21 @@ async function afterConnect(){
   (async()=>{ for(const m of state.meetings){ if(m.meta.transcript && m.meta.transcript.length && m.meta.txtV!==2){ try{ await saveMeta(m); }catch(e){} } } })();
 }
 
+/* A recording that stopped by itself: a banner that stays until dismissed, with Start again */
+function stoppedBanner(rec, reason){
+  const old=$('#stopBanner'); if(old) old.remove();
+  const at=new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});
+  const b=document.createElement('div'); b.id='stopBanner'; b.className='alertbar';
+  b.innerHTML=`<span class="ab-icon">■</span><span style="flex:1;min-width:0"><b>Recording stopped by itself at ${esc(at)}.</b> ${esc(reason)} “${esc(rec.opts.title)}” was saved.</span><button class="btn small primary" data-a>● Start again</button><button class="btn small ghost" data-x title="Hide">✕</button>`;
+  document.body.prepend(b);
+  b.querySelector('[data-x]').onclick=()=>b.remove();
+  b.querySelector('[data-a]').onclick=()=>{ b.remove(); startAgain(rec.opts.title, rec.opts.kind); };
+}
+function startAgain(title, kind){
+  $('#btnNew').click();
+  setTimeout(()=>{ const t=$('#newTitle'); if(t){ t.value=title.replace(/ \(continued\)$/,'')+' (continued)'; } const k=$('#newKind'); if(k && kind) k.value=kind; }, 400);
+}
+
 /* ---------- NEW RECORDING ---------- */
 function renderNew(){
   state.view='new'; state.currentId=null; renderSide();
@@ -486,12 +512,7 @@ async function beginRecording(prep){
   if(vRec) vRec.ondataavailable = e => { if(e.data && e.data.size){ vChunks.push(e.data); IDB.addChunk(recId,'v',e.data).catch(()=>{}); } };
   recorders.forEach(r=>r.start(1000));
   if(vTrack) vTrack.addEventListener('ended', ()=>{ if(state.rec===rec && !rec.stopping) stopRecording(false, 'The window or screen being recorded closed, so the recording stopped.'); });
-  // a recorded window that closes stops the recording (checked every 3 seconds, in case the video feed does not say so itself)
-  const src = DeskFS && rec.display && DeskFS.curSource;
-  if(src && String(src).startsWith('window:')) rec.alive = setInterval(async()=>{
-    if(state.rec!==rec || rec.stopping) return clearInterval(rec.alive);
-    if(!(await desk.sourceAlive(src).catch(()=>true)) && state.rec===rec && !rec.stopping){ clearInterval(rec.alive); stopRecording(false, 'The meeting window was closed, so the recording stopped.'); }
-  }, 3000);
+  // (1.3.1 also checked every 3 seconds whether the window was still listed; Windows can briefly leave an open window out of that list, which stopped recordings by mistake, so it was removed in 1.3.2)
   window.onbeforeunload = e => { e.preventDefault(); e.returnValue=''; return ''; };
   renderRecording();
   watchSound(rec); watchDisk(rec); if(window.desk) desk.recording(true).catch(()=>{});
@@ -562,11 +583,12 @@ async function stopRecording(next, reason){
   const rec=state.rec; if(!rec || rec.stopping) return; rec.stopping=true;
   clearInterval(rec.alive); closeSilencePrompt();
   // tell the person, even when the app is in the background
+  rec.stopReason = reason || 'Stopped by you';
   if(reason || !document.hasFocus()){
-    try{ new Notification('Recording stopped', { body: (reason ? reason+' ' : '') + '“'+rec.opts.title+'” is being saved.' }); }catch(e){}
+    try{ const n=new Notification(reason ? 'Recording stopped by itself' : 'Recording stopped', { body: (reason ? reason+' ' : '') + '“'+rec.opts.title+'” is being saved. Click to open.' }); n.onclick=()=>{ if(window.desk && desk.showWindow) desk.showWindow().catch(()=>{}); }; }catch(e){}
     if(window.desk && desk.showWindow) desk.showWindow().catch(()=>{});
-    if(reason) toast(reason);
   }
+  if(reason) stoppedBanner(rec, reason);
   if(window.desk) desk.recording(false).catch(()=>{});
   const btn=$('#btnStop'); if(btn){ btn.disabled=true; btn.textContent='Saving…'; }
   if(!rec.paused) rec.acc += performance.now()-rec.startedAt;
@@ -592,7 +614,7 @@ async function stopRecording(next, reason){
   try{
     const tt = rec.vcMime || rec.aMime || 'audio/webm';
     const micTrack = rec.micChunks.length ? new Blob(rec.micChunks,{type:tt}) : null, sysTrack = rec.sysChunks.length ? new Blob(rec.sysChunks,{type:tt}) : null;
-    const m = await createMeeting({ kf: rec.vRec?2000:0, kind:rec.opts.kind, title:rec.opts.title, createdAt:rec.createdAt, durationMs, folderPath: rec.opts.folder?rec.opts.folder.split('/'):[], video, audio, micTrack, sysTrack, notes:rec.notes, live:rec.live, source:'recorded', onStep:showSaving });
+    const m = await createMeeting({ stopReason: rec.stopReason, kf: rec.vRec?2000:0, kind:rec.opts.kind, title:rec.opts.title, createdAt:rec.createdAt, durationMs, folderPath: rec.opts.folder?rec.opts.folder.split('/'):[], video, audio, micTrack, sysTrack, notes:rec.notes, live:rec.live, source:'recorded', onStep:showSaving });
     await IDB.clearChunks(rec.id).catch(()=>{}); await IDB.del('rec:'+rec.id).catch(()=>{});
     state.saving=state.saving.filter(x=>x!==job); state.bgSave--;
     const hasT=m.meta.transcript&&m.meta.transcript.length;
@@ -1378,7 +1400,7 @@ function openSettings(){
   const dn=$('#driveName'); if(dn) dn.textContent = Drive.root ? Drive.root.name : 'not connected';
   if(DeskFS){ drawPlaces(); $('#txEngine').value=LS.get('mr_engine','gemini'); $('#gemKey').value=LS.get('mr_gem_key',''); $('#gemModel').value=LS.get('mr_gem_model',''); $('#gemMsg').textContent=''; $('#autoAll').value=LS.get('mr_after','ask'); $('#dropVoice').checked=LS.get('mr_drop_voice','1')==='1'; $('#vidKeep').value=LS.get('mr_vid_days','0'); }
   hubSettingsDraw(); proSettingsDraw();
-  if(DeskFS){ $('#recSetBox').hidden=false; recSettingsDraw(); }
+  if(DeskFS){ $('#recSetBox').hidden=false; $('#keysSec').hidden=false; recSettingsDraw(); }
   $('#settings').showModal();
 }
 $('#btnSettings').onclick = openSettings;

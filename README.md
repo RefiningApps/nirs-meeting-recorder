@@ -11,7 +11,7 @@ Record any meeting on your laptop: Zoom, Google Meet, Teams, WhatsApp calls, any
 - Notes in six formats (Auto, Client, Vendor, Internal, Interview, Training): key facts with units, GST and conditions, what was Agreed / Proposed / Still open, promises on both sides, and two WhatsApp drafts. Made with any AI you already use (copy, paste, done).
 - **Send to AI:** one click copies a meeting with a ready instruction (minutes, follow-up email, WhatsApp message, task list) and opens ChatGPT, Claude, Gemini or Copilot.
 - Import recordings from your phone or other apps, one at a time or a whole folder at once.
-- Stops by itself when the recorded window closes, asks "Is the meeting over?" when nobody has spoken for a while, and has shortcuts you can change (Ctrl + Alt + R to start/stop by default).
+- Asks "Is the meeting over?" when nobody has spoken for a while, and has shortcuts you can change (Ctrl + Alt + R to start/stop by default).
 - Windows, with a Mac beta.
 
 ## Pro

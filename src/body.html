@@ -22,16 +22,31 @@
 
 <dialog id="settings">
   <div class="row sethead"><h2 style="flex:1;margin:0">Settings</h2><button class="btn small ghost" id="setX" title="Close without saving">✕</button></div>
-  <div class="row small updrow"><span id="appVer" class="muted"></span><button class="btn small" id="updChk">Check for updates</button><span id="updMsg" class="muted"></span></div>
-  <label>Appearance</label>
+  <section class="setsec">
+    <h3>General</h3>
+    <div class="row small updrow"><span id="appVer" class="muted"></span><button class="btn small" id="updChk">Check for updates</button><span id="updMsg" class="muted"></span></div>
+    <div class="setrow"><span class="setlbl">Appearance</span><div>
   <div class="row"><div class="seg" id="themeSeg"><button data-th="system">Match Windows</button><button data-th="light">Light</button><button data-th="dark">Dark</button></div>
-    <div class="row" style="gap:6px;margin-left:auto"><span class="small muted">Text size</span><button class="btn small" id="zOut" title="Ctrl + Minus">A−</button><span class="small" id="zVal" style="min-width:40px;text-align:center">100%</span><button class="btn small" id="zIn" title="Ctrl + Plus">A+</button></div></div>
-  <label>Where recordings are saved</label>
-  <div id="placesBox"><div class="row"><span>📁 <b id="driveName"></b></span><button class="btn small" id="setDrive">Change folder…</button></div></div>
-  <div id="licWrap"><label>NiRS Meeting Recorder Pro</label><div id="licBox"></div></div>
+    <div class="row" style="gap:6px;margin-left:auto"><span class="small muted">Text size</span><button class="btn small" id="zOut" title="Ctrl + Minus">A−</button><span class="small" id="zVal" style="min-width:40px;text-align:center">100%</span><button class="btn small" id="zIn" title="Ctrl + Plus">A+</button></div>
+    </div></div>
+  </section>
+  <section class="setsec" id="licWrap"><h3>NiRS Meeting Recorder Pro</h3><div id="licBox"></div></section>
+  <section class="setsec">
+    <h3>Recording</h3>
+    <label>Where recordings are saved</label>
+    <div id="placesBox"><div class="row"><span>📁 <b id="driveName"></b></span><button class="btn small" id="setDrive">Change folder…</button></div></div>
+    <div id="recSetBox" hidden></div>
+  </section>
+  <section class="setsec" id="keysSec" hidden>
+    <h3>Keyboard shortcuts</h3>
+    <p class="small muted" style="margin:0 0 8px">They work from any app, even when the recorder is in the background.</p>
+    <div id="keysBox"></div>
+  </section>
   <div id="engineBox" hidden>
+  <section class="setsec">
+    <h3>Transcripts and notes</h3>
     <div id="gemOnly">
-    <label for="txEngine">Transcripts and notes</label>
+    <label for="txEngine">How transcripts are made</label>
     <select id="txEngine"><option value="gemini">Gemini: most accurate (needs a Gemini API key)</option><option value="local">On this laptop: free and private, draft quality</option></select>
     <label for="gemKey">Gemini API key</label>
     <input type="password" id="gemKey" placeholder="AIza…" autocomplete="off">
@@ -48,19 +63,23 @@
       <p class="small muted"><b>Problems?</b> "Key not valid": copy it again without spaces. "Usage limit reached": you've hit the free daily limit; wait or switch on billing. "Buy credits" screen: some accounts need a small prepayment before credits can be used; it stays as your balance.</p>
     </details>
     </div>
-    <label class="optline">After each meeting <select id="autoAll"><option value="ask">Ask me whether to keep and transcribe it</option><option value="auto">Always keep and transcribe (with notes)</option></select></label>
-    <label class="optline"><input type="checkbox" id="dropVoice"> After a transcript, delete the separate voice files (saves about two-thirds of the audio space)</label>
     <div id="gemOnly2">
     <label for="gemModel">Gemini model (leave blank for the latest Flash)</label>
     <input type="text" id="gemModel" placeholder="gemini-flash-latest">
     </div>
+    <label for="autoAll">After each meeting</label>
+    <select id="autoAll"><option value="ask">Ask me whether to keep and transcribe it</option><option value="auto">Always keep and transcribe (with notes)</option></select>
+    <label for="defModel">On-this-laptop transcript quality</label>
+    <select id="defModel"></select>
+    <label class="optline"><input type="checkbox" id="dropVoice"> After a transcript, delete the separate voice files (saves about two-thirds of the audio space)</label>
+  </section>
+  <section class="setsec">
+    <h3>Storage</h3>
     <label for="vidKeep">Save space</label>
     <select id="vidKeep"><option value="0">Keep videos forever</option><option value="7">Delete videos after 7 days</option><option value="30">Delete videos after 30 days</option><option value="90">Delete videos after 90 days</option></select>
     <p class="small muted" id="vidInfo">Audio, transcript and notes are always kept. Meetings marked Kept keep their video. Deleted videos go to the Recycle Bin (or Google Drive's Trash).</p>
+  </section>
   </div>
-  <div id="recSetBox" hidden></div>
-  <label for="defModel">On-this-laptop transcript quality</label>
-  <select id="defModel"></select>
   <div class="row setfoot">
     <button class="btn small ghost" id="tourAgain" hidden>Show the tour again</button>
     <button class="btn small ghost" id="cpErrs" hidden title="Copies the last errors so you can send them for help">⧉ Copy recent errors</button><span style="flex:1"></span>
