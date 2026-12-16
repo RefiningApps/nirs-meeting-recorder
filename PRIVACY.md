@@ -38,7 +38,7 @@ You are responsible for telling the people in your meeting that you are recordin
 You control your files: delete a meeting in the app (it goes to the Recycle Bin or Trash) or delete the folder. For licence records, write to us to delete them; we keep payment records as long as tax law requires.
 
 ## Your rights
-Under India's Digital Personal Data Protection Act, 2023 and similar laws (such as the GDPR), you can ask us what personal data we hold about you, correct it, or delete it. Write to **bharath@refiningskills.org**.
+Under India's Digital Personal Data Protection Act, 2023 and similar laws (such as the GDPR), you can ask us what personal data we hold about you, correct it, or delete it. Write to **support@refiningskills.org**.
 
 ## Children
 The app is not meant for children under 18.
@@ -47,4 +47,4 @@ The app is not meant for children under 18.
 We will post changes here and note the date at the top.
 
 ## Contact
-NiRS Solutions Private Limited, Bengaluru, India · bharath@refiningskills.org
+NiRS Solutions Private Limited, Bengaluru, India · support@refiningskills.org

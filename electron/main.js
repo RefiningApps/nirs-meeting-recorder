@@ -9,7 +9,7 @@ let HOTKEY = DEF_KEYS.rec, PAUSEKEY = DEF_KEYS.pause;
 const keyLabel = k => IS_MAC ? k.replace('CommandOrControl+', '⌘').replace('Alt+', '⌥') : k.replace('CommandOrControl', 'Ctrl').replace(/\+/g, ' + ');
 if (IS_MAC) app.commandLine.appendSwitch('enable-features', 'MacLoopbackAudioForScreenShare,MacSckSystemAudioLoopbackOverride');
 const FEEDBACK_URL = ''; // Free edition: feedback opens an email
-const FEEDBACK_EMAIL = 'bharath@refiningskills.org';
+const FEEDBACK_EMAIL = 'support@refiningskills.org';
 let win = null, tray = null, quitting = false, recording = false, hidNoticeShown = false;
 let sources = [], chosenSource = null;
 // Keep settings, recordings-in-progress and the licence in the same place after the rename to NiRS Meeting Recorder
