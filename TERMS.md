@@ -1,6 +1,6 @@
-# Terms of use: NiRS Meeting Recorder Pro
+# Terms of use: NiRS Meeting Recorder
 
-_Draft of 12 December 2026, to be reviewed by a lawyer before launch._
+_Last updated 16 December 2026._
 
 These terms are between you and NiRS Solutions Private Limited, Bengaluru, India ("we").
 
