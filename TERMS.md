@@ -2,7 +2,7 @@
 
 _Last updated 16 December 2026._
 
-These terms are between you and NiRS Solutions Private Limited, Bengaluru, India ("we").
+These terms are between you and Refining Skills Private Limited, Bengaluru, India ("we").
 
 1. **Free edition.** The Free edition is open source under the GNU GPL version 3. The GPL, not these terms, governs it.
 2. **Pro trial.** Each computer gets one 30-day Pro trial. When it ends, Pro features stop until you buy a licence. Your recordings, transcripts and notes stay yours and stay usable, and the free features keep working.

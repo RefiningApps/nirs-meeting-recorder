@@ -2,7 +2,7 @@
 
 _Last updated 16 December 2026._
 
-NiRS Meeting Recorder ("the app") is made by NiRS Solutions Private Limited, Bengaluru, India ("we"). This policy covers the Free edition, Pro, and the Microsoft Store version.
+NiRS Meeting Recorder ("the app") is made by Refining Skills Private Limited, Bengaluru, India ("we"). This policy covers the Free edition, Pro, and the Microsoft Store version.
 
 ## The short version
 - **Your recordings, transcripts and notes stay on your computer** (or in the cloud folder you choose, such as Google Drive or OneDrive). We never receive them.
@@ -47,4 +47,4 @@ The app is not meant for children under 18.
 We will post changes here and note the date at the top.
 
 ## Contact
-NiRS Solutions Private Limited, Bengaluru, India · support@refiningskills.org
+Refining Skills Private Limited, Bengaluru, India · support@refiningskills.org

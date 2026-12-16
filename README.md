@@ -32,4 +32,4 @@ npm start
 GPL-3.0. See [LICENSE](LICENSE). You may use, change and share this code; anything you distribute that is built from it must also be released under the GPL.
 Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md). Privacy: see [PRIVACY.md](PRIVACY.md).
 
-© NiRS Solutions Private Limited
+© Refining Skills Private Limited

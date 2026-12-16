@@ -8,7 +8,7 @@
     "start": "electron .",
     "dist": "python3 src/build.py && electron-builder --win nsis"
   },
-  "author": "NiRS Solutions Private Limited",
+  "author": "Refining Skills Private Limited",
   "devDependencies": {
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0"
