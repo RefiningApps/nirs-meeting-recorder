@@ -15,7 +15,7 @@ Record any meeting on your laptop: Zoom, Google Meet, Teams, WhatsApp calls, any
 - Windows, with a Mac beta.
 
 ## Pro
-[NiRS Meeting Recorder Pro](https://github.com/RefiningApps/meeting-recorder-releases/releases/latest) adds Gemini transcripts (most accurate, good with Hindi–English, only the sound is sent), automatic notes, Ask about your meetings, Connect to Claude, cut & trim, and HD / Full HD video. 15-day free trial; your recordings and notes are always yours, even after the trial.
+[NiRS Meeting Recorder Pro](https://github.com/RefiningApps/meeting-recorder-releases/releases/latest) adds Gemini transcripts (most accurate, good with Hindi–English, only the sound is sent), automatic notes, Ask about your meetings, Connect to Claude, cut & trim, and HD / Full HD video. 30-day free trial; a lifetime licence includes every future update; your recordings and notes are always yours, even after the trial.
 
 ## Download
 See [Releases](../../releases/latest). The app isn't code-signed yet, so Windows may show "Windows protected your PC": click **More info → Run anyway**. On a Mac, right-click the app and choose **Open** the first time.

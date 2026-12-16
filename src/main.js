@@ -321,6 +321,17 @@ async function afterConnect(){
 }
 
 /* A recording that stopped by itself: a banner that stays until dismissed, with Start again */
+// A small question box. Resolves with the index of the button clicked (-1 if closed).
+function askBox(title, html, buttons){
+  return new Promise(res=>{
+    const d=document.createElement('div'); d.className='deskPick askBox';
+    d.innerHTML=`<div class="card" style="max-width:480px"><h2 style="margin-top:0">${esc(title)}</h2>${html}<div class="row" style="gap:8px;margin-top:12px">${buttons.map((b,i)=>`<button class="btn ${i?'':'primary'}" data-i="${i}">${esc(b)}</button>`).join('')}</div></div>`;
+    document.body.appendChild(d);
+    d.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{ d.remove(); res(+b.dataset.i); });
+    d.onclick=e=>{ if(e.target===d){ d.remove(); res(-1); } };
+    if(window.desk && desk.showWindow) desk.showWindow().catch(()=>{});
+  });
+}
 function stoppedBanner(rec, reason){
   const old=$('#stopBanner'); if(old) old.remove();
   const at=new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});
@@ -799,14 +810,14 @@ function drawActions(){
       <button class="btn small ${M.kept?'on':''}" id="btnKeep" title="Mark that you've reviewed this and want to keep it">${M.kept?'✓ Kept':'Keep'}</button>
       <button class="btn small" id="btnCopyNotes" title="Copies the title, your notes and the transcript">⧉ Copy transcript</button>
       <span style="flex:1"></span>
-      ${DeskFS?cutButton(m):''}${DeskFS?'<button class="btn small ghost" id="btnFiles" title="Video, audio and other files of this meeting">📂 Files</button>':''}
+      ${DeskFS?shareButton(m)+cutButton(m):''}${DeskFS?'<button class="btn small ghost" id="btnFiles" title="Video, audio and other files of this meeting">📂 Files</button>':''}
       <button class="btn small ghost" id="btnMove" title="Move to another folder">📁 ${esc(m.path.length?m.path[m.path.length-1]:(Drive.root&&Drive.root.multi?Drive.root.name:'Top level'))} ▾</button>
       <button class="btn small ghost" id="btnMore" title="More">⋯</button>
       <input type="file" id="replFile" accept="video/*" hidden>
     </div>
     <div id="delBox"></div>`;
   $('#btnCopyNotes').onclick = () => copyText(exportMarkdown(m, true));
-  bindCut(m);
+  bindCut(m); bindShare(m);
   $('#btnKeep').onclick = async () => { M.kept=!M.kept; await saveMeta(m); drawActions(); renderSide(); };
   $('#btnMove').onclick = e => { const cur=pkey(m.path); popMenu(e.currentTarget, [''].concat(state.folders.map(pkey)).filter(k=>k!==cur).map(k=>({ label: k ? '📁 '+k.split('/').join(' › ') : (Drive.root&&Drive.root.multi?Drive.root.name+' (usual place)':'Top level'), fn: async()=>{ await moveMeeting(m,k); drawActions(); renderSide(); } }))); };
   const bf=$('#btnFiles'); if(bf) bf.onclick = e => filesPanel(e.currentTarget, m);
@@ -1167,7 +1178,9 @@ async function transcribeGemini(m, task, tx){
   // an imported video has no separate sound file: take the sound out first (about 8 times cheaper than sending the video)
   if(!M.files.audio && M.files.video && window.desk && desk.mediaAudio && m.dir.path){
     try{ const a=await desk.mediaAudio({ dir:m.dir.path, video:M.files.video }); M.files.audio=a.name; M.sizes=M.sizes||{}; M.sizes.audio=a.size; await saveMeta(m); name=a.name; }
-    catch(e){ logErr('audio-only', e.message); toast('Could not take the sound out of the video, so the whole video is sent to Gemini instead. '+e.message, true); }
+    catch(e){ logErr('audio-only', e.message);
+      const go = await askBox('Send the full video to Gemini?', `<p class="small">The sound could not be taken out of “${esc(M.title||'this meeting')}”, so only the whole video can be sent. That uses about <b>8 times more</b> Gemini credits than sending the sound only.</p><p class="small muted">${esc(e.message)}</p>`, ['Send the full video', 'Skip this one']);
+      if(go!==0){ state.gemTx=null; throw new Error('Skipped: the sound could not be taken out, and you chose not to send the full video.'); } }
   }
   const fh=await m.dir.getFileHandle(name);
   const r=await desk.geminiTranscribe({ job:M.id, file:fh.path, key:gemKeyFor(m), model:LS.get('mr_gem_model','')||undefined, durationMs:M.durationMs, translate:task==='translate' });
@@ -1401,6 +1414,7 @@ function openSettings(){
   if(DeskFS){ drawPlaces(); $('#txEngine').value=LS.get('mr_engine','gemini'); $('#gemKey').value=LS.get('mr_gem_key',''); $('#gemModel').value=LS.get('mr_gem_model',''); $('#gemMsg').textContent=''; $('#autoAll').value=LS.get('mr_after','ask'); $('#dropVoice').checked=LS.get('mr_drop_voice','1')==='1'; $('#vidKeep').value=LS.get('mr_vid_days','0'); }
   hubSettingsDraw(); proSettingsDraw();
   if(DeskFS){ $('#recSetBox').hidden=false; $('#keysSec').hidden=false; recSettingsDraw(); }
+  fmtDraw(); googleSettings(); if(DeskFS) extSettings();
   $('#settings').showModal();
 }
 $('#btnSettings').onclick = openSettings;
@@ -1425,7 +1439,7 @@ $('#search').oninput = e => { state.query=e.target.value; renderSide(); };
   try{ await IDB.open(); }catch(e){ toast('Browser storage is unavailable; recordings cannot be protected against crashes.', true); }
   await Drive.load();
   try{ await proInit(); }catch(e){ logErr('licence', e.message); }
-  await loadKeys();
+  await loadKeys(); applyFormats(); if(DeskFS){ detectStart(); extInit(); }
   try{ state.legacy = await IDB.legacyAll() || []; }catch(e){ state.legacy=[]; }
   await loadPending();
   if(state.pending.length){ $('#main').innerHTML = `<div class="wrap"><p class="muted">Opening your recordings…</p>${pendingCard()}</div>`; bindPending(); }

@@ -196,6 +196,22 @@ const api = {
     return { hotkey: keyLabel(HOTKEY), pausekey: keyLabel(PAUSEKEY), keys: want };
   },
   // Is the window being recorded still open? (the recording stops when it closes)
+  // 1.4: which apps are using the microphone right now (Windows keeps this in the registry). [] elsewhere.
+  async micUse() {
+    if (process.platform !== 'win32') return [];
+    const out = await new Promise(res => require('child_process').execFile('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone', '/s'], { windowsHide: true, timeout: 8000, maxBuffer: 4e6 }, (e, so) => res(e ? '' : so)));
+    const apps = []; let key = '', start = 0;
+    for (const line of out.split(/\r?\n/)) {
+      if (/^HKEY_/.test(line)) { key = line.split('\\').pop(); start = 0; continue; }
+      const m = line.match(/^\s+LastUsedTime(Start|Stop)\s+REG_QWORD\s+0x([0-9a-f]+)/i); if (!m) continue;
+      if (m[1] === 'Start') start = parseInt(m[2], 16);
+      else if (start && parseInt(m[2], 16) === 0) apps.push(key.replace(/#/g, '\\'));
+    }
+    const me = process.execPath.toLowerCase();
+    return apps.filter(a => a.toLowerCase() !== me).map(a => { const l = a.toLowerCase();
+      return /zoom/.test(l) ? 'Zoom' : /teams/.test(l) ? 'Microsoft Teams' : /webex/.test(l) ? 'Webex' : /slack/.test(l) ? 'Slack' : /skype/.test(l) ? 'Skype' : /whatsapp/.test(l) ? 'WhatsApp'
+        : /chrome|msedge|firefox|brave|opera|arc/.test(l) ? 'your browser (Google Meet or another call)' : null; }).filter((v, i, x) => v && x.indexOf(v) === i);
+  },
   async sourceAlive(id) {
     if (!String(id || '').startsWith('window:')) return true;
     try { const list = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 0, height: 0 } }); return list.some(s => s.id === id); }
@@ -297,7 +313,7 @@ const api = {
 };
 // Pro parts (Gemini, Hub, licence, Claude connection) live in pro/ and are left out of the open-source Free edition.
 let pro = null;
-try { pro = require('../pro/electron/pro.js')({ app, net, err, inRoot, mimeOf, sleep, fsp, path, shell, win: () => win, places: () => (placesState() || {}).places }); }
+try { pro = require('../pro/electron/pro.js')({ app, net, err, inRoot, mimeOf, sleep, fsp, path, shell, win: () => win, places: () => (placesState() || {}).places, allowImport: p => picked.add(path.resolve(p)) }); }
 catch (e) { if (e.code !== 'MODULE_NOT_FOUND') console.error(e); }
 api.edition = async () => (pro ? 'pro' : 'free');
 if (pro) Object.assign(api, pro.api);

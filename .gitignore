@@ -1,3 +1,4 @@
 node_modules/
 dist/
 *.mcpb
+pro/electron/google-client.json

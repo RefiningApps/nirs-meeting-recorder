@@ -22,5 +22,12 @@ async function hubRecovered() {}
 async function hubCatchUp() {}
 function gemWebCard() { return ''; }
 function cutButton() { return ''; }
+function coachCard() { return ''; }
+function shareButton() { return ''; }
+function bindShare() {}
+function shareOffer() {}
+function googleSettings() {}
+function extSettings() {}
+function extInit() {}
 function bindCut() {}
 function bindGemWeb() {}

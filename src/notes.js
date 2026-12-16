@@ -435,6 +435,41 @@ const KIND_RULES = {
   interview: 'Interview: sections are one per area assessed (for example experience, skills, motivation, communication), listing only what the CANDIDATE said, as evidence. Never present an example or scenario given by the interviewer as the candidate\'s experience. Put the interviewer\'s spoken views of the candidate in "assessment" with source "interviewer"; views written in the user\'s own notes go there with source "note"; any view of your own goes there with source "ai". Never give a hiring verdict.',
   training: 'Training: sections are the lessons or concepts taught, each with key takeaways, examples and exercises.'
 };
+// 1.4: two more built-in formats, and the user's own formats (saved on this laptop)
+Object.assign(KINDS, { review: 'Review (project or performance)', standup: 'Daily stand-up' });
+FACTS.review = ['Goals', 'Results', 'Ratings or scores', 'Strengths', 'Areas to improve', 'Next review date'];
+FACTS.standup = ['Done since last time', 'Plan for today', 'Blockers'];
+KIND_RULES.review = 'Review: sections are "What went well", "What to improve" and "Support needed". Put agreed targets in points.';
+KIND_RULES.standup = 'Daily stand-up: one section per person, with what they did, what they will do next and any blockers.';
+function myFormats() { try { const a = JSON.parse(LS.get('mr_formats', '[]')); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function kindList() { return Object.keys(FACTS); }
+function applyFormats() {
+  Object.keys(KINDS).filter(k => k.startsWith('my_')).forEach(k => { delete KINDS[k]; delete FACTS[k]; delete KIND_RULES[k]; });
+  myFormats().forEach(f => { const k = 'my_' + f.id; KINDS[k] = f.name;
+    FACTS[k] = (f.facts || []).length ? f.facts : ['Key figures'];
+    KIND_RULES[k] = `${f.name}: ${f.rules || 'sections are the main topics discussed, each with its key points.'}`; });
+  NOTES2_SCHEMA.properties.type.enum = kindList();
+  NOTES2_SHAPE = NOTES2_SHAPE.replace(/^\{"type":"[^"]*"/, '{"type":"' + kindList().join('|') + '"');
+}
+function fmtDraw() {
+  const box = $('#fmtBox'); if (!box) return;
+  const list = myFormats();
+  box.innerHTML = `<p class="small muted" style="margin:0 0 8px">Built in: ${Object.keys(KINDS).filter(k => k !== 'auto' && !k.startsWith('my_')).map(k => esc(KINDS[k])).join(' · ')}.</p>
+    ${list.length ? `<table class="keytbl"><tbody>${list.map(f => `<tr><td><b>${esc(f.name)}</b><div class="small muted">${esc((f.facts || []).join(', '))}</div></td><td></td><td><button class="btn small ghost" data-fdel="${esc(f.id)}">Delete</button></td></tr>`).join('')}</tbody></table>` : ''}
+    <details class="guide" style="margin-top:8px"><summary>+ Add your own format</summary>
+      <label for="fmtName">Name</label><input type="text" id="fmtName" placeholder="For example: Franchise enquiry">
+      <label for="fmtFacts">Things to always capture (separate with commas)</label><input type="text" id="fmtFacts" placeholder="City, Budget, Timeline, Decision maker">
+      <label for="fmtRules">How should the notes be organised? (optional)</label><textarea id="fmtRules" rows="2" placeholder="Sections: Their background, Questions they asked, What we promised"></textarea>
+      <div class="row" style="margin-top:8px;gap:10px"><button class="btn small primary" id="fmtAdd">Add format</button><span class="small muted" id="fmtMsg"></span></div>
+    </details>`;
+  box.querySelectorAll('[data-fdel]').forEach(b => b.onclick = () => { LS.set('mr_formats', JSON.stringify(myFormats().filter(f => f.id !== b.dataset.fdel))); applyFormats(); fmtDraw(); });
+  $('#fmtAdd').onclick = () => {
+    const name = $('#fmtName').value.trim(); if (!name) { $('#fmtMsg').textContent = 'Give it a name.'; return; }
+    const facts = $('#fmtFacts').value.split(',').map(x => x.trim()).filter(Boolean).slice(0, 12);
+    LS.set('mr_formats', JSON.stringify(myFormats().concat({ id: Date.now().toString(36), name: name.slice(0, 60), facts, rules: $('#fmtRules').value.trim().slice(0, 600) })));
+    applyFormats(); fmtDraw(); toast('“' + name + '” added. Choose it under Meeting format.');
+  };
+}
 const STR = { type: 'STRING' }, AT_ITEM = { type: 'OBJECT', properties: { text: STR, at: STR }, required: ['text'] };
 const NOTES2_SCHEMA = { type: 'OBJECT', properties: {
   type: { type: 'STRING', enum: ['client', 'vendor', 'internal', 'interview', 'training'] },
@@ -448,7 +483,8 @@ const NOTES2_SCHEMA = { type: 'OBJECT', properties: {
   sections: { type: 'ARRAY', items: { type: 'OBJECT', properties: { heading: STR, items: { type: 'ARRAY', items: AT_ITEM } }, required: ['heading', 'items'] } },
   next_step: STR, wa_internal: STR, wa_external: STR
 }, required: ['type', 'recap', 'facts', 'points', 'promises', 'sections'] };
-const NOTES2_SHAPE = `{"type":"client|vendor|internal|interview|training","recap":"","facts":[{"label":"","value":"","context":"","who":"","at":"H:MM:SS","status":"agreed|proposed|stated|unclear|not_found","earlier":[{"value":"","who":"","at":""}],"flag":""}],"points":[{"text":"","status":"agreed|proposed|open","source":"meeting|note|ai","who":"","at":"","changed":""}],"promises":[{"who":"","what":"","due":"YYYY-MM-DD or empty","due_words":"","at":"","flag":""}],"assessment":[{"text":"","at":"","source":"interviewer|note|ai"}],"sections":[{"heading":"","items":[{"text":"","at":""}]}],"next_step":"","wa_internal":"","wa_external":""}`;
+let NOTES2_SHAPE = `{"type":"client|vendor|internal|interview|training","recap":"","facts":[{"label":"","value":"","context":"","who":"","at":"H:MM:SS","status":"agreed|proposed|stated|unclear|not_found","earlier":[{"value":"","who":"","at":""}],"flag":""}],"points":[{"text":"","status":"agreed|proposed|open","source":"meeting|note|ai","who":"","at":"","changed":""}],"promises":[{"who":"","what":"","due":"YYYY-MM-DD or empty","due_words":"","at":"","flag":""}],"assessment":[{"text":"","at":"","source":"interviewer|note|ai"}],"sections":[{"heading":"","items":[{"text":"","at":""}]}],"next_step":"","wa_internal":"","wa_external":""}`;
+applyFormats();
 
 const kindOf = k => KIND_OLD[k] || k;
 function ourSideKeys(M) { const s = new Set(M.ourSide || []); if ((M.transcript || []).some(t => t.spk === 'You')) s.add('You'); return [...s]; }
@@ -470,7 +506,7 @@ function notes2Rules(m, kind) {
   return `You are writing business meeting notes for the person who recorded this meeting${hasSpeakers(M) && ourSideKeys(M).includes('You') ? ' (shown as "' + spkName(M, 'You') + '" in the transcript)' : ''}.
 Meeting date: ${new Date(M.createdAt).toDateString()}.${ours.length ? `\nPeople on the recorder's own side: ${ours.join(', ')}.` : ''}
 Write in simple Indian/British English, even where people spoke Hindi, Kannada or another language.
-${kind === 'auto' ? 'First decide which type fits best: client, vendor, internal, interview or training. Set "type" to it and follow its rules.' : `This is a ${KINDS[kind]}. Set "type" to "${kind}".`}
+${kind === 'auto' ? `First decide which type fits best: ${kindList().join(', ')}. Set "type" to it and follow its rules.` : `This is a ${KINDS[kind]}. Set "type" to "${kind}".`}
 ${types.map(t => KIND_RULES[t]).join('\n')}
 
 RULES
@@ -554,6 +590,7 @@ async function geminiNotes(m, type, retryOnly) {
     renderSide();
     delete (state.notesErr || {})[M.id]; delete M.notesStale;
     if (missing.length) toast('Notes are incomplete: part of the meeting could not be processed. Use Retry on the Summary tab.', true);
+    else shareOffer(m);
   } catch (e) { if ((state.notesStop || {})[M.id]) { delete state.notesStop[M.id]; if (!m.gone) toast('Stopped'); return; } (state.notesErr = state.notesErr || {})[M.id] = e.message; logErr('notes', e.message); toast('Notes failed. The reason is shown on the Summary tab.', true); }
   finally { state.notesBusy = null; state.notesMsg = ''; if (state.currentId === M.id && state.tab === 'summary') drawTab(); }
 }
@@ -622,6 +659,7 @@ function drawNotes2(m, body) {
         ${extFacts.length ? `<div class="small muted" style="margin:4px 0">Add figures only if you want them in this message:</div>${extFacts.map((f, i) => `<label class="optline small"><input type="checkbox" data-wx="${i}"> ${esc(f.label)}: ${esc(f.value)}</label>`).join('')}` : ''}
         <button class="btn small" id="cpExt">⧉ Copy</button></div></div>
       <p class="small muted">Edit before sending. Assessments, negotiation limits and your private notes are always left out of the outside message.</p></div>` + askCard();
+  body.insertAdjacentHTML('beforeend', coachCard(m));
   $('#cpSum').onclick = () => copyText(M.summary || notesMarkdown(M, n));
   $('#sendAI').onclick = () => sendToAI(m);
   $('#cpInt').onclick = () => copyText($('#waInt').value);

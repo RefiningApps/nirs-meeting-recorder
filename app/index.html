@@ -474,6 +474,50 @@ html[data-theme=dark] .alertbar{background:#341a16;color:#ffd8d0;border-bottom-c
 #settings .keytbl td:last-child{text-align:right;padding-right:0}
 #settings kbd{display:inline-block;font:600 13px/1.2 ui-monospace,Consolas,monospace;padding:5px 9px;border:1px solid var(--line);border-bottom-width:2px;border-radius:7px;background:var(--bg);color:var(--ink)}
 #settings kbd.wait{border-color:var(--accent);color:var(--accent);font-family:inherit;font-weight:500}
+
+/* 1.4 coaching card */
+.coach .cbar{display:grid;grid-template-columns:150px 1fr 44px;gap:4px 10px;align-items:center;margin:8px 0}
+.coach .cbar .small{grid-column:2 / 4}
+.coach .ct{height:10px;border-radius:6px;background:var(--line);overflow:hidden}
+.coach .ct i{display:block;height:100%;border-radius:6px}
+.coach .ct i.us{background:var(--accent)}
+.coach .ct i.them{background:#c9a227}
+.coach-tip{background:var(--bg);border-left:3px solid var(--accent);padding:8px 10px;border-radius:6px;margin-top:10px}
+
+.nps{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.nps .btn{min-width:34px;justify-content:center}
+
+/* 1.4 editor */
+.ed .ed-media{width:100%;max-height:46vh;background:#000;border-radius:10px;display:block}
+.ed audio.ed-media{display:none}
+.ed-tools{gap:6px;flex-wrap:wrap;margin:10px 0 6px;align-items:center}
+.ed-time{font:600 13px ui-monospace,Consolas,monospace;min-width:120px}
+.ed-sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+.ed-scroll{overflow-x:auto;overflow-y:hidden;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.ed-track{position:relative;height:150px;cursor:text;user-select:none;min-width:100%}
+.ed-thumbs{position:absolute;left:0;right:0;top:0;height:72px;overflow:hidden;background:#111}
+.ed-thumbs img{position:absolute;top:0;height:72px;object-fit:cover}
+.ed-wave{position:absolute;left:0;top:76px;height:70px}
+.ed-cut{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(45deg,rgba(207,75,58,.55) 0 6px,rgba(207,75,58,.3) 6px 12px);border-left:1px solid #cf4b3a;border-right:1px solid #cf4b3a;pointer-events:none}
+.ed-split{position:absolute;top:0;bottom:0;width:2px;background:#f5c542;pointer-events:none}
+.ed-sel{position:absolute;top:0;bottom:0;background:rgba(66,133,244,.28);border:1px solid #4285f4;pointer-events:none}
+.ed-ph{position:absolute;top:-2px;bottom:-2px;width:2px;background:#fff;box-shadow:0 0 0 1px #000;pointer-events:none}
+.ed-h{position:absolute;top:0;bottom:0;width:8px;background:#2e9d6b;cursor:ew-resize;border-radius:3px;z-index:2}
+#ckBox label,.askBox label{display:block;font-weight:600;font-size:13.5px;margin:12px 0 5px}
+#ckBox textarea,#ckBox input[type=text]{width:100%;box-sizing:border-box}
+.ed-track.aud{height:80px}
+.ed-track.aud .ed-wave{top:5px}
+
+/* 1.4 share */
+#shareDlg label:not(.optline){display:block;font-weight:600;font-size:13.5px;margin:14px 0 5px}
+#shareDlg input[type=text],#shareDlg textarea{width:100%;box-sizing:border-box}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px;background:var(--panel)}
+.chips .chip{background:var(--hover);border-radius:14px;padding:3px 10px;font-size:13px}
+.chips .chip a{text-decoration:none;margin-left:4px;color:var(--muted)}
+.chips input{border:0 !important;flex:1;min-width:160px;background:transparent;outline:none;padding:4px}
+.shparts .optline{margin:6px 0}
+.shparts .optline{flex-wrap:wrap}
+.shparts .optline > span.small.muted{flex-basis:100%}
 </style>
 </head>
 <body>
@@ -551,6 +595,10 @@ html[data-theme=dark] .alertbar{background:#341a16;color:#ffd8d0;border-bottom-c
     <label for="defModel">On-this-laptop transcript quality</label>
     <select id="defModel"></select>
     <label class="optline"><input type="checkbox" id="dropVoice"> After a transcript, delete the separate voice files (saves about two-thirds of the audio space)</label>
+  </section>
+  <section class="setsec">
+    <h3>Note formats</h3>
+    <div id="fmtBox"></div>
   </section>
   <section class="setsec">
     <h3>Storage</h3>
@@ -1319,6 +1367,41 @@ const KIND_RULES = {
   interview: 'Interview: sections are one per area assessed (for example experience, skills, motivation, communication), listing only what the CANDIDATE said, as evidence. Never present an example or scenario given by the interviewer as the candidate\'s experience. Put the interviewer\'s spoken views of the candidate in "assessment" with source "interviewer"; views written in the user\'s own notes go there with source "note"; any view of your own goes there with source "ai". Never give a hiring verdict.',
   training: 'Training: sections are the lessons or concepts taught, each with key takeaways, examples and exercises.'
 };
+// 1.4: two more built-in formats, and the user's own formats (saved on this laptop)
+Object.assign(KINDS, { review: 'Review (project or performance)', standup: 'Daily stand-up' });
+FACTS.review = ['Goals', 'Results', 'Ratings or scores', 'Strengths', 'Areas to improve', 'Next review date'];
+FACTS.standup = ['Done since last time', 'Plan for today', 'Blockers'];
+KIND_RULES.review = 'Review: sections are "What went well", "What to improve" and "Support needed". Put agreed targets in points.';
+KIND_RULES.standup = 'Daily stand-up: one section per person, with what they did, what they will do next and any blockers.';
+function myFormats() { try { const a = JSON.parse(LS.get('mr_formats', '[]')); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function kindList() { return Object.keys(FACTS); }
+function applyFormats() {
+  Object.keys(KINDS).filter(k => k.startsWith('my_')).forEach(k => { delete KINDS[k]; delete FACTS[k]; delete KIND_RULES[k]; });
+  myFormats().forEach(f => { const k = 'my_' + f.id; KINDS[k] = f.name;
+    FACTS[k] = (f.facts || []).length ? f.facts : ['Key figures'];
+    KIND_RULES[k] = `${f.name}: ${f.rules || 'sections are the main topics discussed, each with its key points.'}`; });
+  NOTES2_SCHEMA.properties.type.enum = kindList();
+  NOTES2_SHAPE = NOTES2_SHAPE.replace(/^\{"type":"[^"]*"/, '{"type":"' + kindList().join('|') + '"');
+}
+function fmtDraw() {
+  const box = $('#fmtBox'); if (!box) return;
+  const list = myFormats();
+  box.innerHTML = `<p class="small muted" style="margin:0 0 8px">Built in: ${Object.keys(KINDS).filter(k => k !== 'auto' && !k.startsWith('my_')).map(k => esc(KINDS[k])).join(' · ')}.</p>
+    ${list.length ? `<table class="keytbl"><tbody>${list.map(f => `<tr><td><b>${esc(f.name)}</b><div class="small muted">${esc((f.facts || []).join(', '))}</div></td><td></td><td><button class="btn small ghost" data-fdel="${esc(f.id)}">Delete</button></td></tr>`).join('')}</tbody></table>` : ''}
+    <details class="guide" style="margin-top:8px"><summary>+ Add your own format</summary>
+      <label for="fmtName">Name</label><input type="text" id="fmtName" placeholder="For example: Franchise enquiry">
+      <label for="fmtFacts">Things to always capture (separate with commas)</label><input type="text" id="fmtFacts" placeholder="City, Budget, Timeline, Decision maker">
+      <label for="fmtRules">How should the notes be organised? (optional)</label><textarea id="fmtRules" rows="2" placeholder="Sections: Their background, Questions they asked, What we promised"></textarea>
+      <div class="row" style="margin-top:8px;gap:10px"><button class="btn small primary" id="fmtAdd">Add format</button><span class="small muted" id="fmtMsg"></span></div>
+    </details>`;
+  box.querySelectorAll('[data-fdel]').forEach(b => b.onclick = () => { LS.set('mr_formats', JSON.stringify(myFormats().filter(f => f.id !== b.dataset.fdel))); applyFormats(); fmtDraw(); });
+  $('#fmtAdd').onclick = () => {
+    const name = $('#fmtName').value.trim(); if (!name) { $('#fmtMsg').textContent = 'Give it a name.'; return; }
+    const facts = $('#fmtFacts').value.split(',').map(x => x.trim()).filter(Boolean).slice(0, 12);
+    LS.set('mr_formats', JSON.stringify(myFormats().concat({ id: Date.now().toString(36), name: name.slice(0, 60), facts, rules: $('#fmtRules').value.trim().slice(0, 600) })));
+    applyFormats(); fmtDraw(); toast('“' + name + '” added. Choose it under Meeting format.');
+  };
+}
 const STR = { type: 'STRING' }, AT_ITEM = { type: 'OBJECT', properties: { text: STR, at: STR }, required: ['text'] };
 const NOTES2_SCHEMA = { type: 'OBJECT', properties: {
   type: { type: 'STRING', enum: ['client', 'vendor', 'internal', 'interview', 'training'] },
@@ -1332,7 +1415,8 @@ const NOTES2_SCHEMA = { type: 'OBJECT', properties: {
   sections: { type: 'ARRAY', items: { type: 'OBJECT', properties: { heading: STR, items: { type: 'ARRAY', items: AT_ITEM } }, required: ['heading', 'items'] } },
   next_step: STR, wa_internal: STR, wa_external: STR
 }, required: ['type', 'recap', 'facts', 'points', 'promises', 'sections'] };
-const NOTES2_SHAPE = `{"type":"client|vendor|internal|interview|training","recap":"","facts":[{"label":"","value":"","context":"","who":"","at":"H:MM:SS","status":"agreed|proposed|stated|unclear|not_found","earlier":[{"value":"","who":"","at":""}],"flag":""}],"points":[{"text":"","status":"agreed|proposed|open","source":"meeting|note|ai","who":"","at":"","changed":""}],"promises":[{"who":"","what":"","due":"YYYY-MM-DD or empty","due_words":"","at":"","flag":""}],"assessment":[{"text":"","at":"","source":"interviewer|note|ai"}],"sections":[{"heading":"","items":[{"text":"","at":""}]}],"next_step":"","wa_internal":"","wa_external":""}`;
+let NOTES2_SHAPE = `{"type":"client|vendor|internal|interview|training","recap":"","facts":[{"label":"","value":"","context":"","who":"","at":"H:MM:SS","status":"agreed|proposed|stated|unclear|not_found","earlier":[{"value":"","who":"","at":""}],"flag":""}],"points":[{"text":"","status":"agreed|proposed|open","source":"meeting|note|ai","who":"","at":"","changed":""}],"promises":[{"who":"","what":"","due":"YYYY-MM-DD or empty","due_words":"","at":"","flag":""}],"assessment":[{"text":"","at":"","source":"interviewer|note|ai"}],"sections":[{"heading":"","items":[{"text":"","at":""}]}],"next_step":"","wa_internal":"","wa_external":""}`;
+applyFormats();
 
 const kindOf = k => KIND_OLD[k] || k;
 function ourSideKeys(M) { const s = new Set(M.ourSide || []); if ((M.transcript || []).some(t => t.spk === 'You')) s.add('You'); return [...s]; }
@@ -1354,7 +1438,7 @@ function notes2Rules(m, kind) {
   return `You are writing business meeting notes for the person who recorded this meeting${hasSpeakers(M) && ourSideKeys(M).includes('You') ? ' (shown as "' + spkName(M, 'You') + '" in the transcript)' : ''}.
 Meeting date: ${new Date(M.createdAt).toDateString()}.${ours.length ? `\nPeople on the recorder's own side: ${ours.join(', ')}.` : ''}
 Write in simple Indian/British English, even where people spoke Hindi, Kannada or another language.
-${kind === 'auto' ? 'First decide which type fits best: client, vendor, internal, interview or training. Set "type" to it and follow its rules.' : `This is a ${KINDS[kind]}. Set "type" to "${kind}".`}
+${kind === 'auto' ? `First decide which type fits best: ${kindList().join(', ')}. Set "type" to it and follow its rules.` : `This is a ${KINDS[kind]}. Set "type" to "${kind}".`}
 ${types.map(t => KIND_RULES[t]).join('\n')}
 
 RULES
@@ -1438,6 +1522,7 @@ async function geminiNotes(m, type, retryOnly) {
     renderSide();
     delete (state.notesErr || {})[M.id]; delete M.notesStale;
     if (missing.length) toast('Notes are incomplete: part of the meeting could not be processed. Use Retry on the Summary tab.', true);
+    else shareOffer(m);
   } catch (e) { if ((state.notesStop || {})[M.id]) { delete state.notesStop[M.id]; if (!m.gone) toast('Stopped'); return; } (state.notesErr = state.notesErr || {})[M.id] = e.message; logErr('notes', e.message); toast('Notes failed. The reason is shown on the Summary tab.', true); }
   finally { state.notesBusy = null; state.notesMsg = ''; if (state.currentId === M.id && state.tab === 'summary') drawTab(); }
 }
@@ -1506,6 +1591,7 @@ function drawNotes2(m, body) {
         ${extFacts.length ? `<div class="small muted" style="margin:4px 0">Add figures only if you want them in this message:</div>${extFacts.map((f, i) => `<label class="optline small"><input type="checkbox" data-wx="${i}"> ${esc(f.label)}: ${esc(f.value)}</label>`).join('')}` : ''}
         <button class="btn small" id="cpExt">⧉ Copy</button></div></div>
       <p class="small muted">Edit before sending. Assessments, negotiation limits and your private notes are always left out of the outside message.</p></div>` + askCard();
+  body.insertAdjacentHTML('beforeend', coachCard(m));
   $('#cpSum').onclick = () => copyText(M.summary || notesMarkdown(M, n));
   $('#sendAI').onclick = () => sendToAI(m);
   $('#cpInt').onclick = () => copyText($('#waInt').value);
@@ -1622,6 +1708,7 @@ function recSettingsDraw() {
     <p class="small muted" id="vidQNote" style="margin:4px 0 0"></p>
     <label for="silMin">If nobody speaks for a while during a recording</label>
     <select id="silMin" style="width:100%">${[['0', 'Do nothing'], ['2', 'After 2 minutes, ask whether the meeting is over'], ['3', 'After 3 minutes, ask whether the meeting is over'], ['5', 'After 5 minutes, ask whether the meeting is over'], ['10', 'After 10 minutes, ask whether the meeting is over']].map(([v, l]) => `<option value="${v}" ${String(silenceMinutes()) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <label class="optline"><input type="checkbox" id="detOn" ${LS.get('mr_detect', '1') === '1' ? 'checked' : ''}> When a meeting starts (Zoom, Teams, Meet, or a calendar meeting), ask whether to record it</label>
 `;
   const note = () => { const q = QUALITY[$('#vidQ').value]; $('#vidQNote').textContent = q.heavy ? 'Uses the most space and needs a fast laptop: on older laptops the video can stutter. Transcripts cost the same at any quality (only the sound is used).' : 'Transcripts and notes cost the same at any quality (only the sound is used).'; };
   $('#vidQ').onchange = note; note();
@@ -1660,7 +1747,7 @@ function keysDraw() {
 }
 function recSettingsSave() {
   if (!$('#vidQ')) return;
-  LS.set('mr_quality', $('#vidQ').value); LS.set('mr_silence', $('#silMin').value);
+  LS.set('mr_quality', $('#vidQ').value); LS.set('mr_silence', $('#silMin').value); LS.set('mr_detect', $('#detOn').checked ? '1' : '0');
 }
 
 /* "Is the meeting over?" when nobody has spoken for a while. Keep recording = ask again after the same time. */
@@ -1678,6 +1765,29 @@ function silencePrompt(rec) {
   if (window.desk && desk.showWindow) desk.showWindow().catch(() => {});
 }
 function closeSilencePrompt() { const b = $('#silenceBox'); if (b) b.remove(); }
+
+/* 1.4: "Meeting detected — start recording?" Never records on its own. */
+const DETECT = { asked: new Set(), timer: null };
+function detectStart() {
+  if (DETECT.timer || !window.desk || !desk.micUse) return;
+  DETECT.timer = setInterval(detectTick, 15000);
+}
+async function detectTick() {
+  if (LS.get('mr_detect', '1') !== '1' || state.rec || state.prep) return;
+  let apps = []; try { apps = await desk.micUse(); } catch (e) { return; }
+  [...DETECT.asked].forEach(a => { if (a.startsWith('mic:') && !apps.includes(a.slice(4))) DETECT.asked.delete(a); }); // call ended: may ask again next time
+  const app = apps.find(a => !DETECT.asked.has('mic:' + a)); if (!app) return;
+  DETECT.asked.add('mic:' + app);
+  meetingDetected('A call started in ' + app, '');
+}
+async function meetingDetected(why, title) {
+  if (state.rec || state.prep || $('#detBox')) return;
+  try { const n = new Notification('Record this meeting?', { body: why + '. Click to open NiRS Meeting Recorder.' }); n.onclick = () => { if (desk.showWindow) desk.showWindow().catch(() => {}); }; } catch (e) {}
+  const i = await askBox('Record this meeting?', `<p class="small">${esc(why)}${title ? ': <b>' + esc(title) + '</b>' : ''}.</p><p class="small muted">You can turn these questions off in Settings → Recording.</p>`, ['Start recording', 'Not this time']);
+  if (i !== 0 || state.rec) return;
+  const nb = $('#btnNew'); if (nb) nb.click();
+  setTimeout(() => { if (title && $('#newTitle')) $('#newTitle').value = title; }, 50);
+}
 
 /* ---------- Import many: a whole folder or many files at once, copied into the library and transcribed one after another.
    The originals are only read: they are never changed, moved or deleted. ---------- */
@@ -1715,17 +1825,17 @@ async function importMany() {
     card.innerHTML = `<h2 style="margin-top:0">Import ${fresh.length} recording${fresh.length > 1 ? 's' : ''} (${mb(total)})</h2>
       ${skipped ? `<p class="small muted">${skipped} already in your library, so skipped.</p>` : ''}
       <div class="small" style="max-height:160px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-bottom:10px">${fresh.map(f => `<div>${esc(f.name)} <span class="muted">· ${mb(f.size)}</span></div>`).join('')}</div>
-      <p class="small">Saved in: <b>📁 ${esc(folderLabel(state.folder ? state.folder.split('/') : []))}</b> <span class="muted">(pick a folder in the sidebar first to save them elsewhere)</span></p>
+      <label class="small muted" for="impFolder">Save them in folder</label><select id="impFolder" style="width:100%;margin-bottom:8px">${folderOptions(state.folder || '')}</select>
       <label class="small muted">Meeting format</label><select id="impKind" style="width:100%">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}" ${k === 'training' ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
       <label class="optline"><input type="checkbox" id="impTx" checked> Transcribe each one after importing (one after another)</label>
       <p class="small muted">Copying needs about ${mb(total)} of free space in the library folder.</p>
       <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary" id="impGo">Import</button><button class="btn ghost" data-x>Cancel</button></div>`;
     card.querySelector('[data-x]').onclick = () => d.remove();
-    $('#impGo').onclick = () => { const kind = $('#impKind').value, tx = $('#impTx').checked; d.remove(); runImportMany(fresh, kind, tx); };
+    $('#impGo').onclick = () => { const kind = $('#impKind').value, tx = $('#impTx').checked, folder = $('#impFolder').value; d.remove(); runImportMany(fresh, kind, tx, folder); };
   });
 }
-async function runImportMany(files, kind, tx) {
-  const folderPath = state.folder ? state.folder.split('/') : [];
+async function runImportMany(files, kind, tx, folder) {
+  const folderPath = folder ? folder.split('/') : [];
   const job = { stop: false }; state.importJob = job;
   const bar = document.createElement('div'); bar.className = 'txbanner'; bar.id = 'impBar';
   const tb = $('#txBanner'); if (tb) tb.after(bar); else document.body.prepend(bar);
@@ -1780,6 +1890,13 @@ async function hubRecovered() {}
 async function hubCatchUp() {}
 function gemWebCard() { return ''; }
 function cutButton() { return ''; }
+function coachCard() { return ''; }
+function shareButton() { return ''; }
+function bindShare() {}
+function shareOffer() {}
+function googleSettings() {}
+function extSettings() {}
+function extInit() {}
 function bindCut() {}
 function bindGemWeb() {}
 
@@ -2112,6 +2229,17 @@ async function afterConnect(){
 }
 
 /* A recording that stopped by itself: a banner that stays until dismissed, with Start again */
+// A small question box. Resolves with the index of the button clicked (-1 if closed).
+function askBox(title, html, buttons){
+  return new Promise(res=>{
+    const d=document.createElement('div'); d.className='deskPick askBox';
+    d.innerHTML=`<div class="card" style="max-width:480px"><h2 style="margin-top:0">${esc(title)}</h2>${html}<div class="row" style="gap:8px;margin-top:12px">${buttons.map((b,i)=>`<button class="btn ${i?'':'primary'}" data-i="${i}">${esc(b)}</button>`).join('')}</div></div>`;
+    document.body.appendChild(d);
+    d.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{ d.remove(); res(+b.dataset.i); });
+    d.onclick=e=>{ if(e.target===d){ d.remove(); res(-1); } };
+    if(window.desk && desk.showWindow) desk.showWindow().catch(()=>{});
+  });
+}
 function stoppedBanner(rec, reason){
   const old=$('#stopBanner'); if(old) old.remove();
   const at=new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});
@@ -2642,14 +2770,14 @@ function drawActions(){
       <button class="btn small ${M.kept?'on':''}" id="btnKeep" title="Mark that you've reviewed this and want to keep it">${M.kept?'✓ Kept':'Keep'}</button>
       <button class="btn small" id="btnCopyNotes" title="Copies the title, your notes and the transcript">⧉ Copy transcript</button>
       <span style="flex:1"></span>
-      ${DeskFS?cutButton(m):''}${DeskFS?'<button class="btn small ghost" id="btnFiles" title="Video, audio and other files of this meeting">📂 Files</button>':''}
+      ${DeskFS?shareButton(m)+cutButton(m):''}${DeskFS?'<button class="btn small ghost" id="btnFiles" title="Video, audio and other files of this meeting">📂 Files</button>':''}
       <button class="btn small ghost" id="btnMove" title="Move to another folder">📁 ${esc(m.path.length?m.path[m.path.length-1]:(Drive.root&&Drive.root.multi?Drive.root.name:'Top level'))} ▾</button>
       <button class="btn small ghost" id="btnMore" title="More">⋯</button>
       <input type="file" id="replFile" accept="video/*" hidden>
     </div>
     <div id="delBox"></div>`;
   $('#btnCopyNotes').onclick = () => copyText(exportMarkdown(m, true));
-  bindCut(m);
+  bindCut(m); bindShare(m);
   $('#btnKeep').onclick = async () => { M.kept=!M.kept; await saveMeta(m); drawActions(); renderSide(); };
   $('#btnMove').onclick = e => { const cur=pkey(m.path); popMenu(e.currentTarget, [''].concat(state.folders.map(pkey)).filter(k=>k!==cur).map(k=>({ label: k ? '📁 '+k.split('/').join(' › ') : (Drive.root&&Drive.root.multi?Drive.root.name+' (usual place)':'Top level'), fn: async()=>{ await moveMeeting(m,k); drawActions(); renderSide(); } }))); };
   const bf=$('#btnFiles'); if(bf) bf.onclick = e => filesPanel(e.currentTarget, m);
@@ -3130,7 +3258,9 @@ async function transcribeGemini(m, task, tx){
   // an imported video has no separate sound file: take the sound out first (about 8 times cheaper than sending the video)
   if(!M.files.audio && M.files.video && window.desk && desk.mediaAudio && m.dir.path){
     try{ const a=await desk.mediaAudio({ dir:m.dir.path, video:M.files.video }); M.files.audio=a.name; M.sizes=M.sizes||{}; M.sizes.audio=a.size; await saveMeta(m); name=a.name; }
-    catch(e){ logErr('audio-only', e.message); toast('Could not take the sound out of the video, so the whole video is sent to Gemini instead. '+e.message, true); }
+    catch(e){ logErr('audio-only', e.message);
+      const go = await askBox('Send the full video to Gemini?', `<p class="small">The sound could not be taken out of “${esc(M.title||'this meeting')}”, so only the whole video can be sent. That uses about <b>8 times more</b> Gemini credits than sending the sound only.</p><p class="small muted">${esc(e.message)}</p>`, ['Send the full video', 'Skip this one']);
+      if(go!==0){ state.gemTx=null; throw new Error('Skipped: the sound could not be taken out, and you chose not to send the full video.'); } }
   }
   const fh=await m.dir.getFileHandle(name);
   const r=await desk.geminiTranscribe({ job:M.id, file:fh.path, key:gemKeyFor(m), model:LS.get('mr_gem_model','')||undefined, durationMs:M.durationMs, translate:task==='translate' });
@@ -3405,6 +3535,7 @@ function openSettings(){
   if(DeskFS){ drawPlaces(); $('#txEngine').value=LS.get('mr_engine','gemini'); $('#gemKey').value=LS.get('mr_gem_key',''); $('#gemModel').value=LS.get('mr_gem_model',''); $('#gemMsg').textContent=''; $('#autoAll').value=LS.get('mr_after','ask'); $('#dropVoice').checked=LS.get('mr_drop_voice','1')==='1'; $('#vidKeep').value=LS.get('mr_vid_days','0'); }
   hubSettingsDraw(); proSettingsDraw();
   if(DeskFS){ $('#recSetBox').hidden=false; $('#keysSec').hidden=false; recSettingsDraw(); }
+  fmtDraw(); googleSettings(); if(DeskFS) extSettings();
   $('#settings').showModal();
 }
 $('#btnSettings').onclick = openSettings;
@@ -3429,7 +3560,7 @@ $('#search').oninput = e => { state.query=e.target.value; renderSide(); };
   try{ await IDB.open(); }catch(e){ toast('Browser storage is unavailable; recordings cannot be protected against crashes.', true); }
   await Drive.load();
   try{ await proInit(); }catch(e){ logErr('licence', e.message); }
-  await loadKeys();
+  await loadKeys(); applyFormats(); if(DeskFS){ detectStart(); extInit(); }
   try{ state.legacy = await IDB.legacyAll() || []; }catch(e){ state.legacy=[]; }
   await loadPending();
   if(state.pending.length){ $('#main').innerHTML = `<div class="wrap"><p class="muted">Opening your recordings…</p>${pendingCard()}</div>`; bindPending(); }

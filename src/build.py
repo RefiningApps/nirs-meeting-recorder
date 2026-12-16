@@ -10,7 +10,7 @@ for k,v in blocks.items(): js=js.replace('{{'+k+'}}', v)
 assert not re.findall(r'\{\{(fixed|worker|merge|prompt|md|models|repair)\}\}',js)
 if edition=='pro':
     pr=lambda f: open(os.path.join(proDir,'src',f),encoding='utf-8').read()
-    parts=[pr('pro.js'),pr('hub.js'),pr('gemweb.js'),pr('cut.js')]
+    parts=[pr('pro.js'),pr('hub.js'),pr('gemweb.js'),pr('cut.js'),pr('coach.js'),pr('share.js'),pr('chromeext.js')]
     # Claude Desktop extension (.mcpb = zip of manifest + server), shipped inside the Pro app
     with zipfile.ZipFile(os.path.join(proDir,'mcp','nirs-meeting-recorder.mcpb'),'w',zipfile.ZIP_DEFLATED) as z:
         z.write(os.path.join(proDir,'mcp','manifest.json'),'manifest.json')

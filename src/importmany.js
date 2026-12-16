@@ -34,17 +34,17 @@ async function importMany() {
     card.innerHTML = `<h2 style="margin-top:0">Import ${fresh.length} recording${fresh.length > 1 ? 's' : ''} (${mb(total)})</h2>
       ${skipped ? `<p class="small muted">${skipped} already in your library, so skipped.</p>` : ''}
       <div class="small" style="max-height:160px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-bottom:10px">${fresh.map(f => `<div>${esc(f.name)} <span class="muted">· ${mb(f.size)}</span></div>`).join('')}</div>
-      <p class="small">Saved in: <b>📁 ${esc(folderLabel(state.folder ? state.folder.split('/') : []))}</b> <span class="muted">(pick a folder in the sidebar first to save them elsewhere)</span></p>
+      <label class="small muted" for="impFolder">Save them in folder</label><select id="impFolder" style="width:100%;margin-bottom:8px">${folderOptions(state.folder || '')}</select>
       <label class="small muted">Meeting format</label><select id="impKind" style="width:100%">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}" ${k === 'training' ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
       <label class="optline"><input type="checkbox" id="impTx" checked> Transcribe each one after importing (one after another)</label>
       <p class="small muted">Copying needs about ${mb(total)} of free space in the library folder.</p>
       <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary" id="impGo">Import</button><button class="btn ghost" data-x>Cancel</button></div>`;
     card.querySelector('[data-x]').onclick = () => d.remove();
-    $('#impGo').onclick = () => { const kind = $('#impKind').value, tx = $('#impTx').checked; d.remove(); runImportMany(fresh, kind, tx); };
+    $('#impGo').onclick = () => { const kind = $('#impKind').value, tx = $('#impTx').checked, folder = $('#impFolder').value; d.remove(); runImportMany(fresh, kind, tx, folder); };
   });
 }
-async function runImportMany(files, kind, tx) {
-  const folderPath = state.folder ? state.folder.split('/') : [];
+async function runImportMany(files, kind, tx, folder) {
+  const folderPath = folder ? folder.split('/') : [];
   const job = { stop: false }; state.importJob = job;
   const bar = document.createElement('div'); bar.className = 'txbanner'; bar.id = 'impBar';
   const tb = $('#txBanner'); if (tb) tb.after(bar); else document.body.prepend(bar);

@@ -24,6 +24,7 @@ function recSettingsDraw() {
     <p class="small muted" id="vidQNote" style="margin:4px 0 0"></p>
     <label for="silMin">If nobody speaks for a while during a recording</label>
     <select id="silMin" style="width:100%">${[['0', 'Do nothing'], ['2', 'After 2 minutes, ask whether the meeting is over'], ['3', 'After 3 minutes, ask whether the meeting is over'], ['5', 'After 5 minutes, ask whether the meeting is over'], ['10', 'After 10 minutes, ask whether the meeting is over']].map(([v, l]) => `<option value="${v}" ${String(silenceMinutes()) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <label class="optline"><input type="checkbox" id="detOn" ${LS.get('mr_detect', '1') === '1' ? 'checked' : ''}> When a meeting starts (Zoom, Teams, Meet, or a calendar meeting), ask whether to record it</label>
 `;
   const note = () => { const q = QUALITY[$('#vidQ').value]; $('#vidQNote').textContent = q.heavy ? 'Uses the most space and needs a fast laptop: on older laptops the video can stutter. Transcripts cost the same at any quality (only the sound is used).' : 'Transcripts and notes cost the same at any quality (only the sound is used).'; };
   $('#vidQ').onchange = note; note();
@@ -62,7 +63,7 @@ function keysDraw() {
 }
 function recSettingsSave() {
   if (!$('#vidQ')) return;
-  LS.set('mr_quality', $('#vidQ').value); LS.set('mr_silence', $('#silMin').value);
+  LS.set('mr_quality', $('#vidQ').value); LS.set('mr_silence', $('#silMin').value); LS.set('mr_detect', $('#detOn').checked ? '1' : '0');
 }
 
 /* "Is the meeting over?" when nobody has spoken for a while. Keep recording = ask again after the same time. */
@@ -80,3 +81,26 @@ function silencePrompt(rec) {
   if (window.desk && desk.showWindow) desk.showWindow().catch(() => {});
 }
 function closeSilencePrompt() { const b = $('#silenceBox'); if (b) b.remove(); }
+
+/* 1.4: "Meeting detected — start recording?" Never records on its own. */
+const DETECT = { asked: new Set(), timer: null };
+function detectStart() {
+  if (DETECT.timer || !window.desk || !desk.micUse) return;
+  DETECT.timer = setInterval(detectTick, 15000);
+}
+async function detectTick() {
+  if (LS.get('mr_detect', '1') !== '1' || state.rec || state.prep) return;
+  let apps = []; try { apps = await desk.micUse(); } catch (e) { return; }
+  [...DETECT.asked].forEach(a => { if (a.startsWith('mic:') && !apps.includes(a.slice(4))) DETECT.asked.delete(a); }); // call ended: may ask again next time
+  const app = apps.find(a => !DETECT.asked.has('mic:' + a)); if (!app) return;
+  DETECT.asked.add('mic:' + app);
+  meetingDetected('A call started in ' + app, '');
+}
+async function meetingDetected(why, title) {
+  if (state.rec || state.prep || $('#detBox')) return;
+  try { const n = new Notification('Record this meeting?', { body: why + '. Click to open NiRS Meeting Recorder.' }); n.onclick = () => { if (desk.showWindow) desk.showWindow().catch(() => {}); }; } catch (e) {}
+  const i = await askBox('Record this meeting?', `<p class="small">${esc(why)}${title ? ': <b>' + esc(title) + '</b>' : ''}.</p><p class="small muted">You can turn these questions off in Settings → Recording.</p>`, ['Start recording', 'Not this time']);
+  if (i !== 0 || state.rec) return;
+  const nb = $('#btnNew'); if (nb) nb.click();
+  setTimeout(() => { if (title && $('#newTitle')) $('#newTitle').value = title; }, 50);
+}
