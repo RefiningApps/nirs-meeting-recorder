@@ -1,6 +1,6 @@
 {
   "name": "nirs-meeting-recorder",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Records meetings and makes transcripts and notes",
   "main": "electron/main.js",
   "scripts": {
